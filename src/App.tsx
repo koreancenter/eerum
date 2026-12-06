@@ -24,6 +24,7 @@ import { usePublicCardRoute } from './hooks/usePublicCardRoute';
 import { useLocale } from './hooks/useLocale';
 import { toBackupPayloadFromP2P, type P2PVaultTransferPayload } from './utils/p2pSync';
 import { AppHeader } from './components/AppHeader';
+import { AppModals } from './components/AppModals';
 import { LockedAccountView } from './components/LockedAccountView';
 import { applyAppTheme, loadStoredAppTheme } from './constants/appThemes';
 import { ACCOUNT_CHANGED_EVENT } from './utils/localAccount';
@@ -43,9 +44,6 @@ import {
   Plus,
 } from 'lucide-react';
 
-const AppModals = lazyWithRetry(() =>
-  import('./components/AppModals').then((m) => ({ default: m.AppModals }))
-);
 const DeleteConfirmModal = lazyWithRetry(() =>
   import('./components/DeleteConfirmModal').then((m) => ({ default: m.DeleteConfirmModal }))
 );
@@ -1450,44 +1448,42 @@ export default function App() {
           modals.isAboutOpen ||
           modals.isResetOpen ||
           modals.isBackupOpen) && (
-          <Suspense fallback={null}>
-            <AppModals
-              modals={modals}
-              activeCard={modalTargetCard}
-              existingCards={isSamplePreview ? sampleVaultCards : vault.cards}
-              categories={isSamplePreview ? sampleCategories : undefined}
-              isSamplePreview={isSamplePreview}
-              sampleDraftCards={isSamplePreview ? sampleDraftCards : undefined}
-              activeAccountName={vault.activeAccount?.displayName}
-              onLogoutAccount={vault.handleLogoutAccount}
-              onCreateLocalAccount={vault.handleCreateLocalAccount}
-              onImportCards={isSamplePreview ? handleImportSampleCards : vault.handleImportCards}
-              onRestoreBackup={vault.handleRestoreVaultBackup}
-              onApplyP2PPayload={handleApplyP2PTransfer}
-              isOwner={!isPublicExternalView}
-              printConfig={printConfig}
-              setPrintConfig={setPrintConfig}
-              onSaveCard={isSamplePreview ? handleSaveSampleCard : vault.handleSaveCard}
-              onDeleteCard={
-                isSamplePreview
-                  ? handleDeleteSampleCard
-                  : (cardId) => {
-                      const c = vault.cards.find((x) => x.id === cardId);
-                      if (c) {
-                        vault.handleRequestDeleteCard(c);
-                      }
+          <AppModals
+            modals={modals}
+            activeCard={modalTargetCard}
+            existingCards={isSamplePreview ? sampleVaultCards : vault.cards}
+            categories={isSamplePreview ? sampleCategories : undefined}
+            isSamplePreview={isSamplePreview}
+            sampleDraftCards={isSamplePreview ? sampleDraftCards : undefined}
+            activeAccountName={vault.activeAccount?.displayName}
+            onLogoutAccount={vault.handleLogoutAccount}
+            onCreateLocalAccount={vault.handleCreateLocalAccount}
+            onImportCards={isSamplePreview ? handleImportSampleCards : vault.handleImportCards}
+            onRestoreBackup={vault.handleRestoreVaultBackup}
+            onApplyP2PPayload={handleApplyP2PTransfer}
+            isOwner={!isPublicExternalView}
+            printConfig={printConfig}
+            setPrintConfig={setPrintConfig}
+            onSaveCard={isSamplePreview ? handleSaveSampleCard : vault.handleSaveCard}
+            onDeleteCard={
+              isSamplePreview
+                ? handleDeleteSampleCard
+                : (cardId) => {
+                    const c = vault.cards.find((x) => x.id === cardId);
+                    if (c) {
+                      vault.handleRequestDeleteCard(c);
                     }
-              }
-              onConfirmReset={vault.handleConfirmReset}
-              isLocked={vault.isLocked}
-              isPinConfigured={vault.isPinConfigured}
-              unlockApp={vault.unlockApp}
-              refreshPinStatus={vault.refreshPinStatus}
-              setCards={vault.setCards}
-              showToast={showToast}
-              onBiometricUnlock={vault.handleBiometricUnlock}
-            />
-          </Suspense>
+                  }
+            }
+            onConfirmReset={vault.handleConfirmReset}
+            isLocked={vault.isLocked}
+            isPinConfigured={vault.isPinConfigured}
+            unlockApp={vault.unlockApp}
+            refreshPinStatus={vault.refreshPinStatus}
+            setCards={vault.setCards}
+            showToast={showToast}
+            onBiometricUnlock={vault.handleBiometricUnlock}
+          />
         )}
 
         {/* Card Deletion Confirmation Modal */}
