@@ -54,7 +54,9 @@ export interface TranslationDictionary {
     restoreBackup: string;
     deviceSync: string;
     pwaInstall: string;
+    pwaInstallReady: string;
     pwaInstalled: string;
+    installAppShort: string;
     legalPrivacyTerms: string;
     resetLocalData: string;
     switchToVault: string;
@@ -343,6 +345,43 @@ export interface TranslationDictionary {
     terms: string;
     licenses: string;
     business: string;
+    installPwa: string;
+  };
+  pwaInstallModal: {
+    title: string;
+    subtitle: string;
+    alreadyInstalledTitle: string;
+    alreadyInstalledDesc: string;
+    instantInstallTitle: string;
+    instantInstallDesc: string;
+    installNow: string;
+    inAppBrowserTitle: string;
+    inAppBrowserDesc: string;
+    inAppBrowserStep1: string;
+    inAppBrowserStep2: string;
+    copyAppUrl: string;
+    iosIntro: string;
+    iosStep1Prefix: string;
+    iosStep1Strong: string;
+    iosStep1Suffix: string;
+    iosStep1Hint: string;
+    iosStep2Prefix: string;
+    iosStep2Strong: string;
+    iosStep2Suffix: string;
+    iosStep2Hint: string;
+    iosStep3Prefix: string;
+    iosStep3Strong: string;
+    iosStep3Suffix: string;
+    iosStep3Hint: string;
+    browserMenuTitle: string;
+    browserMenuStepPrefix: string;
+    browserMenuIconStrong: string;
+    browserMenuMid: string;
+    browserMenuOption1: string;
+    browserMenuOr: string;
+    browserMenuOption2: string;
+    browserMenuSuffix: string;
+    benefits: ReadonlyArray<string>;
   };
   toasts: {
     sampleSaved: string;
@@ -359,6 +398,8 @@ export interface TranslationDictionary {
     lazyPinDismissed: string;
     pwaAlreadyInstalled: string;
     pwaInstallSuccess: string;
+    swUpdateReady: string;
+    swUpdateAction: string;
     noMyCardForQuickQr: string;
     importedContacts: (count: number) => string;
     sharedCardRequiresAccount: string;
@@ -435,7 +476,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       restoreBackup: '백업 파일에서 복원',
       deviceSync: '기기 연결 및 동기화',
       pwaInstall: '홈 화면에 앱 설치 (PWA)',
+      pwaInstallReady: '설치 가능',
       pwaInstalled: '설치됨',
+      installAppShort: '앱 설치',
       legalPrivacyTerms: '개인정보처리방침 · 약관 · 라이선스',
       resetLocalData: '로컬 데이터 초기화',
       switchToVault: '보관함으로 전환',
@@ -742,6 +785,50 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       terms: '이용약관',
       licenses: '라이선스 · 오픈소스',
       business: '사업자 정보',
+      installPwa: '앱 설치 (PWA)',
+    },
+    pwaInstallModal: {
+      title: '이룸(eerum) 앱 설치',
+      subtitle: '홈 화면에 추가하여 네이티브 앱처럼 사용하세요',
+      alreadyInstalledTitle: '이미 앱이 설치되어 있습니다',
+      alreadyInstalledDesc: '현재 독립형(Standalone) PWA 환경에서 원활하게 실행 중입니다.',
+      instantInstallTitle: '원클릭 즉시 설치 지원',
+      instantInstallDesc:
+        '브라우저 주소창 없이 전체 화면으로 동작하며, 오프라인 환경에서도 안전하게 명함을 확인하고 공유할 수 있습니다.',
+      installNow: '지금 앱 설치하기',
+      inAppBrowserTitle: '인앱 브라우저에서는 기본 브라우저로 열어 주세요',
+      inAppBrowserDesc:
+        '카카오톡·인스타그램·네이버 등의 인앱 브라우저에서는 홈 화면 앱 설치가 제한됩니다. 아래 순서대로 기본 브라우저에서 열어 주세요.',
+      inAppBrowserStep1: '화면 우측 하단 또는 상단의 메뉴(⋮) · 공유 버튼을 누르세요.',
+      inAppBrowserStep2: "'다른 브라우저로 열기' 또는 'Safari로 열기'를 선택한 뒤 다시 설치를 진행해 주세요.",
+      copyAppUrl: '현재 앱 주소 복사하기',
+      iosIntro:
+        'iOS(아이폰/아이패드) Safari 브라우저에서는 아래 순서대로 간편하게 홈 화면에 추가할 수 있습니다:',
+      iosStep1Prefix: 'Safari 하단 툴바의',
+      iosStep1Strong: '공유',
+      iosStep1Suffix: '버튼 탭',
+      iosStep1Hint: '화면 하단 중앙의 네모 위 화살표 아이콘을 누릅니다.',
+      iosStep2Prefix: '',
+      iosStep2Strong: "'홈 화면에 추가'",
+      iosStep2Suffix: '선택',
+      iosStep2Hint: '공유 메뉴를 아래로 스크롤하여 홈 화면에 추가를 선택합니다.',
+      iosStep3Prefix: '우측 상단',
+      iosStep3Strong: "'추가'",
+      iosStep3Suffix: '탭',
+      iosStep3Hint: '홈 화면에 이룸 명함 아이콘이 생성되어 바로 실행됩니다.',
+      browserMenuTitle: '브라우저 메뉴에서 설치하기',
+      browserMenuStepPrefix: '브라우저 상단 주소창 우측의',
+      browserMenuIconStrong: '설치 아이콘(⊕ 또는 모니터 모양)',
+      browserMenuMid: '을 클릭하거나, 브라우저 메뉴(⋮)에서',
+      browserMenuOption1: "'앱 설치'",
+      browserMenuOr: '또는',
+      browserMenuOption2: "'홈 화면에 추가'",
+      browserMenuSuffix: '를 선택해 주세요.',
+      benefits: [
+        '오프라인 캐싱 및 신속한 명함 로딩',
+        '단독 앱 창 및 독립형 환경 지원',
+        '온디바이스 암호화 보관소 연동',
+      ],
     },
     toasts: {
       sampleSaved: '체험 모드에 임시 저장되었습니다. 영구 보관하려면 로컬 계정을 만들어 주세요.',
@@ -762,6 +849,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       lazyPinDismissed: '설정 메뉴에서 언제든 4자리 PIN을 설정할 수 있습니다.',
       pwaAlreadyInstalled: '이미 독립형 PWA 앱으로 설치되어 실행 중입니다.',
       pwaInstallSuccess: '앱이 성공적으로 설치되었습니다.',
+      swUpdateReady: '새 버전이 준비되었습니다.',
+      swUpdateAction: '새로고침',
       noMyCardForQuickQr: '등록된 내 명함이 없습니다. 먼저 명함을 만들어 주세요.',
       importedContacts: (count) => `${count}명의 연락처를 명함 보관함에 추가했습니다.`,
       sharedCardRequiresAccount: '로컬 계정을 만든 뒤 공유받은 명함을 보관함에 저장할 수 있습니다.',
@@ -847,7 +936,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       restoreBackup: 'Restore from Backup',
       deviceSync: 'Device Sync (P2P)',
       pwaInstall: 'Install App (PWA)',
+      pwaInstallReady: 'Ready',
       pwaInstalled: 'Installed',
+      installAppShort: 'Install',
       legalPrivacyTerms: 'Privacy · Terms · Licenses',
       resetLocalData: 'Reset Local Data',
       switchToVault: 'Switch to Vault',
@@ -1153,6 +1244,49 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       terms: 'Terms of Service',
       licenses: 'Licenses · Open Source',
       business: 'Business Info',
+      installPwa: 'Install App (PWA)',
+    },
+    pwaInstallModal: {
+      title: 'Install eerum App',
+      subtitle: 'Add to your home screen for a native app experience',
+      alreadyInstalledTitle: 'App Already Installed',
+      alreadyInstalledDesc: 'You are currently running in standalone PWA mode.',
+      instantInstallTitle: 'One-Click Instant Install',
+      instantInstallDesc:
+        'Runs full-screen without browser bars and lets you access and share your cards safely even offline.',
+      installNow: 'Install App Now',
+      inAppBrowserTitle: 'Open in Your Default Browser First',
+      inAppBrowserDesc:
+        'In-app browsers (such as KakaoTalk, Instagram, or Naver) restrict PWA installation. Open this page in Safari or Chrome to install.',
+      inAppBrowserStep1: 'Tap the menu (⋮) or Share icon in the browser bar.',
+      inAppBrowserStep2: 'Choose "Open in Browser" or "Open in Safari", then install again.',
+      copyAppUrl: 'Copy App URL',
+      iosIntro: 'On iOS Safari (iPhone/iPad), follow these steps to add eerum to your Home Screen:',
+      iosStep1Prefix: 'Tap',
+      iosStep1Strong: 'Share',
+      iosStep1Suffix: "in Safari's toolbar",
+      iosStep1Hint: 'Tap the square-with-arrow icon at the bottom center.',
+      iosStep2Prefix: 'Select',
+      iosStep2Strong: 'Add to Home Screen',
+      iosStep2Suffix: '',
+      iosStep2Hint: 'Scroll down in the Share sheet and tap Add to Home Screen.',
+      iosStep3Prefix: 'Tap',
+      iosStep3Strong: 'Add',
+      iosStep3Suffix: 'in the top right',
+      iosStep3Hint: 'The eerum icon will appear on your home screen for instant launch.',
+      browserMenuTitle: 'Install from Browser Menu',
+      browserMenuStepPrefix: 'Click the',
+      browserMenuIconStrong: 'Install icon (⊕ or monitor icon)',
+      browserMenuMid: 'in the address bar, or open the browser menu (⋮) and choose',
+      browserMenuOption1: 'Install App',
+      browserMenuOr: 'or',
+      browserMenuOption2: 'Add to Home Screen',
+      browserMenuSuffix: '.',
+      benefits: [
+        'Offline caching and instant card loading',
+        'Standalone app window experience',
+        'Integrated on-device encrypted vault',
+      ],
     },
     toasts: {
       sampleSaved: 'Saved temporarily in Sample Mode. Create a local account to keep it permanently.',
@@ -1173,6 +1307,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       lazyPinDismissed: 'You can configure a 4-digit PIN anytime in Settings.',
       pwaAlreadyInstalled: 'Already running as an installed standalone PWA.',
       pwaInstallSuccess: 'App installed successfully.',
+      swUpdateReady: 'A new version is ready.',
+      swUpdateAction: 'Refresh',
       noMyCardForQuickQr: 'No personal cards found. Please create a card first.',
       importedContacts: (count) => `Imported ${count} ${count === 1 ? 'contact' : 'contacts'} to your vault.`,
       sharedCardRequiresAccount: 'Create a local account first to save shared cards to your vault.',

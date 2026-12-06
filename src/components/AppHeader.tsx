@@ -42,6 +42,7 @@ export interface AppHeaderProps {
   isSettingsOpen: boolean;
   settingsMenuRef: React.RefObject<HTMLDivElement | null>;
   isPwaInstalled: boolean;
+  isPwaInstallable?: boolean;
   onTabChange: (nextTab: ActiveTab, targetMyCardId?: string) => void;
   onExitSampleToCreateAccount: () => void;
   onExitSample: () => void;
@@ -78,6 +79,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   isSettingsOpen,
   settingsMenuRef,
   isPwaInstalled,
+  isPwaInstallable = false,
   onTabChange,
   onExitSampleToCreateAccount,
   onExitSample,
@@ -161,10 +163,22 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-h-[32px] header-full-nav">
             <AppThemeSelector />
             <LocaleToggle />
+            {!isPwaInstalled && (
+              <button
+                type="button"
+                onClick={onClickPwaInstall}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={t.header.pwaInstall}
+                aria-label={t.header.pwaInstall}
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.header.installAppShort}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenAbout}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={t.header.aboutFull}
               aria-label={t.header.aboutShort}
             >
@@ -519,17 +533,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                           onCloseSettings();
                           onClickPwaInstall();
                         }}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                          <span>{t.header.pwaInstall}</span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                          <span className="truncate">{t.header.pwaInstall}</span>
                         </div>
-                        {isPwaInstalled && (
-                          <span className="text-[10px] text-emerald-600 bg-emerald-500/15 px-1.5 py-0.5 rounded font-medium border border-emerald-500/25">
+                        {isPwaInstalled ? (
+                          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                             {t.header.pwaInstalled}
                           </span>
-                        )}
+                        ) : isPwaInstallable ? (
+                          <span className="text-[11px] font-semibold text-[var(--app-accent)] shrink-0">
+                            {t.header.pwaInstallReady}
+                          </span>
+                        ) : null}
                       </button>
 
                       <div className="my-1 border-t border-[var(--app-border)]" />

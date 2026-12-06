@@ -6,7 +6,18 @@ function scheduleServiceWorkerRegistration(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const register = () => {
     import('virtual:pwa-register')
-      .then(({ registerSW }) => registerSW({ immediate: false }))
+      .then(({ registerSW }) => {
+        const updateSW = registerSW({
+          immediate: false,
+          onNeedRefresh() {
+            window.dispatchEvent(
+              new CustomEvent('eerum:sw-update', {
+                detail: () => updateSW(true),
+              })
+            );
+          },
+        });
+      })
       .catch(() => {
         // Ignore registration errors in restricted preview environments
       });

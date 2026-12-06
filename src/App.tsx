@@ -84,6 +84,18 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const pwa = usePWAInstall();
   const [isPWAInstallOpen, setIsPWAInstallOpen] = useState<boolean>(false);
+  const [swUpdateHandler, setSwUpdateHandler] = useState<(() => void) | null>(null);
+
+  useEffect(() => {
+    const handleSwUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<(() => void) | undefined>).detail;
+      if (typeof detail === 'function') {
+        setSwUpdateHandler(() => detail);
+      }
+    };
+    window.addEventListener('eerum:sw-update', handleSwUpdate);
+    return () => window.removeEventListener('eerum:sw-update', handleSwUpdate);
+  }, []);
 
   const [themeMap, setThemeMap] = useState<CardThemeMap>(() => loadCardThemeMap());
 
@@ -123,6 +135,23 @@ export default function App() {
       setToastMessage(null);
     }, 2400);
   }, []);
+
+  const handleClickPwaInstall = useCallback(() => {
+    if (pwa.isInstalled) {
+      showToast(t.toasts.pwaAlreadyInstalled);
+      setIsPWAInstallOpen(true);
+    } else if (pwa.isInstallable) {
+      pwa.install().then((installed) => {
+        if (installed) {
+          showToast(t.toasts.pwaInstallSuccess);
+        } else {
+          setIsPWAInstallOpen(true);
+        }
+      });
+    } else {
+      setIsPWAInstallOpen(true);
+    }
+  }, [pwa, showToast, t.toasts.pwaAlreadyInstalled, t.toasts.pwaInstallSuccess]);
 
   const modals = useModalState();
 
@@ -710,6 +739,7 @@ export default function App() {
           isSettingsOpen={modals.isSettingsOpen}
           settingsMenuRef={modals.settingsMenuRef}
           isPwaInstalled={pwa.isInstalled}
+          isPwaInstallable={pwa.isInstallable}
           onTabChange={handleTabChange}
           onExitSampleToCreateAccount={() => exitSampleToCreateAccount()}
           onExitSample={() => {
@@ -738,22 +768,7 @@ export default function App() {
           onCloseSettings={modals.closeSettings}
           onOpenBiometrics={modals.openBiometrics}
           onOpenSync={modals.openSync}
-          onClickPwaInstall={() => {
-            if (pwa.isInstalled) {
-              showToast(t.toasts.pwaAlreadyInstalled);
-              setIsPWAInstallOpen(true);
-            } else if (pwa.isInstallable) {
-              pwa.install().then((installed) => {
-                if (installed) {
-                  showToast(t.toasts.pwaInstallSuccess);
-                } else {
-                  setIsPWAInstallOpen(true);
-                }
-              });
-            } else {
-              setIsPWAInstallOpen(true);
-            }
-          }}
+          onClickPwaInstall={handleClickPwaInstall}
           onOpenAbout={() => modals.openAbout('philosophy')}
           onOpenLegal={modals.openLegal}
           onOpenReset={modals.openReset}
@@ -1410,9 +1425,45 @@ export default function App() {
               >
                 {t.footer.business}
               </button>
+              {!pwa.isInstalled && !isPublicExternalView && (
+                <>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClickPwaInstall}
+                    className="px-2 py-1 rounded-md text-[var(--app-text)] font-medium hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.installPwa}
+                  </button>
+                </>
+              )}
             </nav>
           </div>
         </footer>
+
+        {/* Service Worker Update Banner */}
+        {swUpdateHandler && !toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium shadow-[var(--app-shadow)] flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200"
+          >
+            <span className="whitespace-nowrap">{t.toasts.swUpdateReady}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const applyUpdate = swUpdateHandler;
+                setSwUpdateHandler(null);
+                applyUpdate();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+            >
+              {t.toasts.swUpdateAction}
+            </button>
+          </div>
+        )}
 
         {/* Toast Notification */}
         {toastMessage && (
@@ -1522,6 +1573,7 @@ export default function App() {
               isInstallable={pwa.isInstallable}
               isInstalled={pwa.isInstalled}
               isIOS={pwa.isIOS}
+              isInAppBrowser={pwa.isInAppBrowser}
               onInstall={pwa.install}
             />
           </Suspense>
