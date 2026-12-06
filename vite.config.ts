@@ -120,19 +120,6 @@ export default defineConfig(({ mode }) => {
           },
         },
       },
-      {
-        name: 'optimize-html-build',
-        apply: 'build',
-        transformIndexHtml: {
-          order: 'post',
-          handler(html) {
-            return html.replace(
-              /<link rel="stylesheet"([^>]*href="\/assets\/[^"]+\.css"[^>]*)>/gi,
-              '<link rel="preload" as="style"$1><link rel="stylesheet"$1 media="print" onload="this.media=\'all\'" data-app-css><noscript><link rel="stylesheet"$1></noscript>'
-            );
-          },
-        },
-      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
@@ -188,6 +175,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/og-card.png'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -238,7 +226,6 @@ export default defineConfig(({ mode }) => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
-        'framer-motion',
         'lucide-react',
         'dompurify',
         'qrcode',

@@ -23,6 +23,7 @@ import {
   Link2,
   Edit3,
   Printer,
+  Trash2,
 } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
 
@@ -66,6 +67,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
   onOpenQuickQr,
   onOpenNfc,
   onOpenPrint,
+  onDeleteCard,
   onShowToast,
   variant = 'my-cards',
   isMemoOpen = false,
@@ -488,7 +490,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
               e.stopPropagation();
               goToSlide(currentIndex - 1);
             }}
-            className="flex absolute left-1 sm:left-2 md:left-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="flex min-w-[44px] min-h-[44px] items-center justify-center absolute left-1 sm:left-2 md:left-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={t.cardActions.prevCard}
             aria-label={t.cardActions.prevCard}
           >
@@ -504,7 +506,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
               e.stopPropagation();
               goToSlide(currentIndex + 1);
             }}
-            className="flex absolute right-1 sm:right-2 md:right-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="flex min-w-[44px] min-h-[44px] items-center justify-center absolute right-1 sm:right-2 md:right-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={t.cardActions.nextCard}
             aria-label={t.cardActions.nextCard}
           >
@@ -631,6 +633,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
             isOwner={true}
             onOpenEdit={onOpenEdit ? () => onOpenEdit(activeCard) : undefined}
             onOpenShare={() => onOpenShare(activeCard)}
+            onDelete={onDeleteCard ? () => onDeleteCard(activeCard) : undefined}
             isPhotoCard={activeCard.isPhotoCard || activeCard.creation_mode === 'photo'}
             orientation={orientation}
             onToggleOrientation={() =>
@@ -648,7 +651,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
         <div
           role="toolbar"
           aria-label={t.cardActions.myCardToolbarAria}
-          className="w-full flex items-center justify-center gap-1.5 sm:gap-2.5 mt-4 px-2"
+          className="w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-4 px-2"
         >
           <button
             type="button"
@@ -660,7 +663,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                 onOpenShare(activeCard);
               }
             }}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
             title={t.cardActions.quickQr}
             aria-label={t.cardActions.quickQr}
           >
@@ -677,7 +680,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                 onOpenShare(activeCard);
               }
             }}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
             title={t.cardActions.nfc}
             aria-label={t.cardActions.nfc}
           >
@@ -703,7 +706,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                 onShowToast?.(t.cardActions.linkCopyFailedToast);
               }
             }}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
             title={t.cardActions.copyLink}
             aria-label={t.cardActions.copyLink}
           >
@@ -719,7 +722,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
           <button
             type="button"
             onClick={() => onOpenEdit?.(activeCard)}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
             title={t.cardActions.editMyCard}
             aria-label={t.cardActions.editMyCard}
           >
@@ -735,12 +738,24 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                 onOpenShare(activeCard);
               }
             }}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
             title={t.cardActions.print}
             aria-label={t.cardActions.print}
           >
             <Printer className="w-4 h-4 stroke-[1.75]" />
           </button>
+
+          {onDeleteCard && (
+            <button
+              type="button"
+              onClick={() => onDeleteCard(activeCard)}
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              title={t.cardActions.deleteMyCard}
+              aria-label={t.cardActions.deleteMyCard}
+            >
+              <Trash2 className="w-4 h-4 stroke-[1.75]" />
+            </button>
+          )}
         </div>
       ) : null}
     </div>

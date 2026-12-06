@@ -209,8 +209,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
             data={activeCard.data}
             cardUrl={getCardShareUrl(activeCard)}
             isMyCard={Boolean(activeCard.isMyCard)}
-            onOpenPrint={() => modals.openPrint(true)}
-            onOpenExport={() => modals.openExport(true)}
+            onOpenPrint={activeCard.isMyCard ? () => modals.openPrint(true) : undefined}
+            onOpenExport={activeCard.isMyCard ? () => modals.openExport(true) : undefined}
             onOpenEmailSignature={
               activeCard.isMyCard ? () => modals.openEmailSignature(true) : undefined
             }

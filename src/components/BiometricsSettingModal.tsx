@@ -64,6 +64,17 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
+
   const handleRegister = async () => {
     setIsLoading(true);
     setStatusMessage(null);
@@ -134,18 +145,22 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200"
       onClick={onClose}
     >
-      <div 
-        className="relative w-full max-w-md rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-2xl p-6 sm:p-7 flex flex-col max-h-[90vh] overflow-y-auto"
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="biometrics-setting-modal-title"
+        className="relative w-full max-w-md rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-2xl p-6 sm:p-7 flex flex-col max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 text-[var(--app-text-muted)] hover:text-[var(--app-text)] rounded-full hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer"
+          className="absolute top-5 right-5 min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] rounded-full hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer"
           title={t.common.close}
           aria-label={t.common.close}
         >
@@ -154,7 +169,10 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
 
         {/* Header Title */}
         <div className="mb-5 pr-8">
-          <h3 className="text-lg font-bold text-[var(--app-text)] tracking-tight">
+          <h3
+            id="biometrics-setting-modal-title"
+            className="text-lg font-bold text-[var(--app-text)] tracking-tight"
+          >
             {isEn ? 'Biometric Settings' : '생체 인증 설정'}
           </h3>
         </div>

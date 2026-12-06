@@ -8,7 +8,7 @@ import {
   clearActiveSessionKey,
 } from './vaultSession';
 import { isPinSet, getSessionLocked } from './pinLock';
-import { sanitizeExternalUrl } from './sanitizeUrl';
+import { sanitizeExternalUrl, sanitizeSafeImageSrc } from './sanitizeUrl';
 import { generateOwnerKey } from './ownerKey';
 import {
   clearCardThemePreferences,
@@ -152,6 +152,24 @@ function enrichCard(c: StoredCard): StoredCard {
       ? c.lastInteractedAt.trim()
       : undefined;
 
+  const safePhotoUrl = c.photo_url ? sanitizeSafeImageSrc(c.photo_url, { allowSvgDataUri: true }) : undefined;
+  const safeBackPhotoUrl = c.back_photo_url ? sanitizeSafeImageSrc(c.back_photo_url, { allowSvgDataUri: true }) : undefined;
+  const safeFrontImageUrl = c.front_image_url ? sanitizeSafeImageSrc(c.front_image_url, { allowSvgDataUri: true }) : undefined;
+  const safeBackImageUrl = c.back_image_url ? sanitizeSafeImageSrc(c.back_image_url, { allowSvgDataUri: true }) : undefined;
+  const safeScannedImage = c.scannedImage ? sanitizeSafeImageSrc(c.scannedImage, { allowSvgDataUri: true }) : undefined;
+  const safeScannedImageBack = c.scannedImageBack ? sanitizeSafeImageSrc(c.scannedImageBack, { allowSvgDataUri: true }) : undefined;
+  const safeCardFeatures = c.card_features
+    ? {
+        ...c.card_features,
+        custom_bg_image: c.card_features.custom_bg_image
+          ? sanitizeSafeImageSrc(c.card_features.custom_bg_image, { allowSvgDataUri: true })
+          : undefined,
+        custom_logo: c.card_features.custom_logo
+          ? sanitizeSafeImageSrc(c.card_features.custom_logo, { allowSvgDataUri: true })
+          : undefined,
+      }
+    : undefined;
+
   const enriched: StoredCard = {
     ...c,
     isMyCard: Boolean(c.isMyCard),
@@ -160,6 +178,13 @@ function enrichCard(c: StoredCard): StoredCard {
     owner_key: resolvedOwnerKey,
     slug: c.isMyCard ? c.slug : undefined,
     customDomain: c.isMyCard ? c.customDomain : undefined,
+    photo_url: safePhotoUrl || undefined,
+    back_photo_url: safeBackPhotoUrl || undefined,
+    front_image_url: safeFrontImageUrl || undefined,
+    back_image_url: safeBackImageUrl || undefined,
+    scannedImage: safeScannedImage || undefined,
+    scannedImageBack: safeScannedImageBack || undefined,
+    card_features: safeCardFeatures,
     interactionCount: resolvedInteractionCount,
     lastInteractedAt: resolvedLastInteractedAt,
     notes: resolvedMemo || undefined,
@@ -192,6 +217,8 @@ function enrichCard(c: StoredCard): StoredCard {
             details: canonicalDetails,
             website: safeWeb,
             websiteDisplay: safeDisplay,
+            whatsappUrl: rawData.whatsappUrl ? sanitizeExternalUrl(rawData.whatsappUrl) : '',
+            linkedinUrl: rawData.linkedinUrl ? sanitizeExternalUrl(rawData.linkedinUrl) : undefined,
             googleMapsUrl: rawData.googleMapsUrl
               ? sanitizeExternalUrl(rawData.googleMapsUrl)
               : rawData.googleMapsUrl,
@@ -280,6 +307,8 @@ export function normalizeStoredCards(rawCards: StoredCard[]): StoredCard[] {
           website: sanitizedWebsite,
           websiteDisplay:
             rawWebsite && !sanitizedWebsite ? '' : (card.data.websiteDisplay || ''),
+          whatsappUrl: card.data.whatsappUrl ? sanitizeExternalUrl(card.data.whatsappUrl) : '',
+          linkedinUrl: card.data.linkedinUrl ? sanitizeExternalUrl(card.data.linkedinUrl) : undefined,
           googleMapsUrl: card.data.googleMapsUrl
             ? sanitizeExternalUrl(card.data.googleMapsUrl)
             : card.data.googleMapsUrl,

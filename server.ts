@@ -33,6 +33,7 @@ import {
   buildUpsertInputFromPayload,
   constantTimeEqual,
   hashOwnerKeySha256,
+  sanitizeWalletCardsForStorage,
   type CardStorageAdapter,
   type D1DatabaseLike,
 } from './server/storageTypes.ts';
@@ -54,39 +55,78 @@ export interface CreateAppOptions {
   rateLimitMax?: number;
 }
 
-interface RateBucket {
+interface RateLimiterOptions {
+  sliding?: boolean;
+}
+
+interface FixedRateBucket {
+  kind: 'fixed';
   count: number;
   resetAt: number;
 }
 
-function extractClientIp(req: Request): string {
-  const cfIp = req.headers['cf-connecting-ip'];
-  if (typeof cfIp === 'string' && cfIp.trim()) {
-    return cfIp.trim().slice(0, 128);
-  }
-  if (Array.isArray(cfIp) && cfIp[0]) {
-    return cfIp[0].trim().slice(0, 128);
-  }
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim().slice(0, 128);
-  }
-  if (Array.isArray(forwarded) && forwarded[0]) {
-    return forwarded[0].trim().slice(0, 128);
-  }
-  return req.ip || req.socket.remoteAddress || 'unknown';
+interface SlidingRateBucket {
+  kind: 'sliding';
+  timestamps: number[];
 }
 
-function createIpRateLimiter(windowMs: number, maxRequests: number) {
+type RateBucket = FixedRateBucket | SlidingRateBucket;
+
+function extractClientIp(req: Request): string {
+  const trustProxyEnabled =
+    process.env.TRUST_PROXY === 'true' || Boolean(req.app.get('trust proxy'));
+
+  if (trustProxyEnabled) {
+    const cfIp = req.headers['cf-connecting-ip'];
+    if (typeof cfIp === 'string' && cfIp.trim()) {
+      return cfIp.trim().slice(0, 128);
+    }
+    if (Array.isArray(cfIp) && cfIp[0]) {
+      return cfIp[0].trim().slice(0, 128);
+    }
+    const forwarded = req.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) {
+      return forwarded.split(',')[0].trim().slice(0, 128);
+    }
+    if (Array.isArray(forwarded) && forwarded[0]) {
+      return forwarded[0].trim().slice(0, 128);
+    }
+  }
+  return req.socket?.remoteAddress || req.ip || 'unknown';
+}
+
+function isBucketExpired(bucket: RateBucket, now: number, windowMs: number): boolean {
+  if (bucket.kind === 'fixed') {
+    return bucket.resetAt <= now;
+  }
+  const latest = bucket.timestamps[bucket.timestamps.length - 1] ?? 0;
+  return latest <= now - windowMs;
+}
+
+function pruneBuckets(buckets: Map<string, RateBucket>, now: number, windowMs: number, evictOldestIfFull: boolean) {
+  for (const [key, bucket] of buckets.entries()) {
+    if (isBucketExpired(bucket, now, windowMs)) {
+      buckets.delete(key);
+    }
+  }
+  if (evictOldestIfFull && buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+    const oldestKey = buckets.keys().next().value;
+    if (oldestKey !== undefined) {
+      buckets.delete(oldestKey);
+    }
+  }
+}
+
+function createIpRateLimiter(
+  windowMs: number,
+  maxRequests: number,
+  options: RateLimiterOptions = {}
+) {
+  const useSlidingWindow = options.sliding === true;
   const buckets = new Map<string, RateBucket>();
 
   const cleanupTimer = setInterval(() => {
-    const now = Date.now();
-    for (const [ip, bucket] of buckets.entries()) {
-      if (bucket.resetAt <= now) {
-        buckets.delete(ip);
-      }
-    }
+    pruneBuckets(buckets, Date.now(), windowMs, false);
   }, Math.max(10_000, windowMs));
   cleanupTimer.unref();
 
@@ -94,97 +134,62 @@ function createIpRateLimiter(windowMs: number, maxRequests: number) {
     const now = Date.now();
     const ip = extractClientIp(req);
 
-    if (buckets.size >= MAX_RATE_LIMIT_BUCKETS && !buckets.has(ip)) {
-      for (const [k, b] of buckets.entries()) {
-        if (b.resetAt <= now) buckets.delete(k);
-      }
-      if (buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
-        const oldestKey = buckets.keys().next().value;
-        if (oldestKey !== undefined) buckets.delete(oldestKey);
-      }
+    if (!buckets.has(ip) && buckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      pruneBuckets(buckets, now, windowMs, true);
     }
 
-    let bucket = buckets.get(ip);
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs };
+    let exceeded = false;
+    let remaining = 0;
+    let resetEpochSeconds = Math.ceil((now + windowMs) / 1000);
+    let retryAfterSeconds = 1;
+
+    if (useSlidingWindow) {
+      const cutoff = now - windowMs;
+      const existing = buckets.get(ip);
+      const activeTimestamps =
+        existing && existing.kind === 'sliding'
+          ? existing.timestamps.filter((ts) => ts > cutoff)
+          : [];
+
+      if (activeTimestamps.length >= maxRequests) {
+        exceeded = true;
+        buckets.set(ip, { kind: 'sliding', timestamps: activeTimestamps });
+        const oldestInWindow = activeTimestamps[0] ?? now;
+        const resetMs = Math.max(1000, oldestInWindow + windowMs - now);
+        resetEpochSeconds = Math.ceil((now + resetMs) / 1000);
+        retryAfterSeconds = Math.max(1, Math.ceil(resetMs / 1000));
+      } else {
+        activeTimestamps.push(now);
+        buckets.set(ip, { kind: 'sliding', timestamps: activeTimestamps });
+        const oldestInWindow = activeTimestamps[0] ?? now;
+        remaining = Math.max(0, maxRequests - activeTimestamps.length);
+        resetEpochSeconds = Math.ceil((oldestInWindow + windowMs) / 1000);
+      }
+    } else {
+      const existing = buckets.get(ip);
+      let bucket: FixedRateBucket =
+        existing && existing.kind === 'fixed' && existing.resetAt > now
+          ? existing
+          : { kind: 'fixed', count: 0, resetAt: now + windowMs };
+
+      bucket.count += 1;
       buckets.set(ip, bucket);
+      exceeded = bucket.count > maxRequests;
+      remaining = Math.max(0, maxRequests - bucket.count);
+      resetEpochSeconds = Math.ceil(bucket.resetAt / 1000);
+      retryAfterSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
     }
-
-    bucket.count += 1;
-    const remaining = Math.max(0, maxRequests - bucket.count);
-    const resetSeconds = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
 
     res.setHeader('X-RateLimit-Limit', String(maxRequests));
-    res.setHeader('X-RateLimit-Remaining', String(remaining));
-    res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)));
+    res.setHeader('X-RateLimit-Remaining', String(exceeded ? 0 : remaining));
+    res.setHeader('X-RateLimit-Reset', String(resetEpochSeconds));
 
-    if (bucket.count > maxRequests) {
-      res.setHeader('Retry-After', String(resetSeconds));
-      return res
-        .status(429)
-        .json(createApiError('Too many requests. Please try again later.'));
-    }
-
-    return next();
-  };
-}
-
-function createSlidingWindowIpRateLimiter(windowMs: number, maxRequests: number) {
-  const ipWindows = new Map<string, number[]>();
-
-  const cleanupTimer = setInterval(() => {
-    const cutoff = Date.now() - windowMs;
-    for (const [ip, timestamps] of ipWindows.entries()) {
-      const latest = timestamps[timestamps.length - 1] ?? 0;
-      if (latest <= cutoff) {
-        ipWindows.delete(ip);
-      }
-    }
-  }, Math.max(10_000, windowMs));
-  cleanupTimer.unref();
-
-  return (req: Request, res: Response, next: NextFunction) => {
-    const now = Date.now();
-    const cutoff = now - windowMs;
-    const ip = extractClientIp(req);
-
-    if (!ipWindows.has(ip) && ipWindows.size >= MAX_RATE_LIMIT_BUCKETS) {
-      for (const [k, timestamps] of ipWindows.entries()) {
-        const latest = timestamps[timestamps.length - 1] ?? 0;
-        if (latest <= cutoff) ipWindows.delete(k);
-      }
-      if (ipWindows.size >= MAX_RATE_LIMIT_BUCKETS) {
-        const oldestKey = ipWindows.keys().next().value;
-        if (oldestKey !== undefined) ipWindows.delete(oldestKey);
-      }
-    }
-
-    const existing = ipWindows.get(ip) || [];
-    const activeTimestamps = existing.filter((ts) => ts > cutoff);
-
-    if (activeTimestamps.length >= maxRequests) {
-      ipWindows.set(ip, activeTimestamps);
-      const oldestInWindow = activeTimestamps[0] ?? now;
-      const resetMs = Math.max(1000, oldestInWindow + windowMs - now);
-      const retryAfterSeconds = Math.max(1, Math.ceil(resetMs / 1000));
-
-      res.setHeader('X-RateLimit-Limit', String(maxRequests));
-      res.setHeader('X-RateLimit-Remaining', '0');
-      res.setHeader('X-RateLimit-Reset', String(Math.ceil((now + resetMs) / 1000)));
+    if (exceeded) {
       res.setHeader('Retry-After', String(retryAfterSeconds));
       return res
         .status(429)
         .json(createApiError('Too many requests. Please try again later.'));
     }
-
-    activeTimestamps.push(now);
-    ipWindows.set(ip, activeTimestamps);
-
-    const oldestInWindow = activeTimestamps[0] ?? now;
-    const remaining = Math.max(0, maxRequests - activeTimestamps.length);
-    res.setHeader('X-RateLimit-Limit', String(maxRequests));
-    res.setHeader('X-RateLimit-Remaining', String(remaining));
-    res.setHeader('X-RateLimit-Reset', String(Math.ceil((oldestInWindow + windowMs) / 1000)));
 
     return next();
   };
@@ -223,6 +228,11 @@ export async function createServerApp(options: CreateAppOptions = {}) {
     (await createStorageAdapter({ d1: options.d1, dbPath: options.dbPath }));
 
   const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
   app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
 
   // Clean JSON error handling for oversized payloads (>3MB) and malformed JSON
@@ -249,9 +259,10 @@ export async function createServerApp(options: CreateAppOptions = {}) {
   const apiRateLimiter = createIpRateLimiter(windowMs, maxRequests);
   app.use(['/api/cards', '/api/sync'], apiRateLimiter);
 
-  const p2pSignalRateLimiter = createSlidingWindowIpRateLimiter(
+  const p2pSignalRateLimiter = createIpRateLimiter(
     DEFAULT_RATE_LIMIT_WINDOW_MS,
-    Math.min(DEFAULT_RATE_LIMIT_MAX, maxRequests)
+    Math.min(DEFAULT_RATE_LIMIT_MAX, maxRequests),
+    { sliding: true }
   );
   app.use('/api/p2p/signal', p2pSignalRateLimiter);
 
@@ -317,6 +328,7 @@ export async function createServerApp(options: CreateAppOptions = {}) {
 
   // 1. Cross-Device Anonymous Sync Endpoints (/api/sync) - Strictly isolated in `wallets`
   app.get('/api/sync', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const rawSyncId = typeof req.query.id === 'string' ? req.query.id : '';
     if (!isValidSyncId(rawSyncId)) {
       const errBody: GetSyncWalletResponse<StoredCard> = createApiError(
@@ -337,6 +349,7 @@ export async function createServerApp(options: CreateAppOptions = {}) {
   });
 
   app.post('/api/sync', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const { syncId: rawSyncId, cards } = req.body || {};
     if (!isValidSyncId(rawSyncId) || !Array.isArray(cards)) {
       const errBody: PostSyncWalletResponse = createApiError(
@@ -353,12 +366,13 @@ export async function createServerApp(options: CreateAppOptions = {}) {
 
     try {
       const syncId = rawSyncId.trim();
-      await storage.saveWallet(syncId, cards as StoredCard[]);
+      const sanitizedCards = sanitizeWalletCardsForStorage(cards);
+      await storage.saveWallet(syncId, sanitizedCards);
 
       const body: PostSyncWalletResponse = {
         success: true,
         syncId,
-        count: cards.length,
+        count: sanitizedCards.length,
       };
       return res.json(body);
     } catch (err) {
@@ -602,9 +616,10 @@ export async function createServerApp(options: CreateAppOptions = {}) {
         return res.status(404).json(errBody);
       }
 
-      const allCards = await storage.listPublicCards(50);
-      const body: GetCardsResponse<StoredCard> = { success: true, cards: allCards };
-      return res.json(body);
+      const errBody: GetCardsResponse<StoredCard> = createApiError(
+        'Query parameter "slug" or "domain" is required'
+      );
+      return res.status(400).json(errBody);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Query failed';
       return res.status(500).json(createApiError(msg));
@@ -749,7 +764,10 @@ export async function startServer() {
         maxAge: '1y',
         immutable: true,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
+          const baseName = path.basename(filePath);
+          if (baseName === 'sw.js' || /^workbox-.*\.js$/.test(baseName)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
           } else if (
             filePath.endsWith('.json') ||

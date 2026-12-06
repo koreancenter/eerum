@@ -127,17 +127,12 @@ function base64UrlToBuffer(base64url: string): ArrayBuffer {
 
 /**
  * Checks whether biometric authentication is supported on this device/environment.
- * Supports native WebAuthn in top-level windows and local secure enclave in iframe previews.
+ * Requires WebAuthn PublicKeyCredential in a permitted context (no simulated bypasses).
  */
 export async function isBiometricSupported(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
-  // In iframe preview environments, we support local secure enclave simulation
-  if (isPermissionsPolicyRestricted()) {
-    return true;
-  }
-
-  if (!window.PublicKeyCredential) {
+  if (isPermissionsPolicyRestricted() || !window.PublicKeyCredential) {
     return false;
   }
 
@@ -301,36 +296,13 @@ export async function registerBiometric(
     };
   }
 
-  // If in an iframe preview or Permissions Policy restricts WebAuthn, create a local secure credential
   if (isPermissionsPolicyRestricted() || !window.PublicKeyCredential) {
-    try {
-      const randomId = new Uint8Array(32);
-      window.crypto.getRandomValues(randomId);
-      const credentialId = bufferToBase64Url(randomId.buffer);
-
-      localStorage.setItem(credKey, credentialId);
-      localStorage.setItem(modeKey, 'isolated-enclave');
-      updateStoredAccountBiometricsFlag(resolvedId, true);
-
-      const activePin = getActiveSessionPin();
-      if (activePin) {
-        await linkBiometricsToVault(activePin, credentialId, resolvedId);
-      }
-
-      if (isPinSet(resolvedId) && !getLastPinVerifiedAt(resolvedId)) {
-        recordPinVerified(resolvedId);
-      }
-
-      return { success: true };
-    } catch (err: unknown) {
-      console.warn('Local credential setup notice:', err);
-      return {
-        success: false,
-        error: isEn
-          ? 'An error occurred while creating security credentials.'
-          : '보안 크레덴셜 생성 중 오류가 발생했습니다.',
-      };
-    }
+    return {
+      success: false,
+      error: isEn
+        ? 'Biometric authentication requires a standalone HTTPS window with hardware sensor access. Please use your 4-digit PIN here.'
+        : '생체 인증은 독립 HTTPS 창과 기기 보안 센서 환경에서만 지원됩니다. 현재 환경에서는 4자리 PIN을 이용해 주세요.',
+    };
   }
 
   // Top-level / Standalone window: attempt native WebAuthn platform authenticator
@@ -394,37 +366,17 @@ export async function registerBiometric(
     const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
     const errorMsg = err instanceof Error ? err.message : '';
 
-    // Seamless fallback if Permissions Policy restriction is encountered at runtime
     if (
-      errName === 'SecurityError' || 
-      errorMsg.includes('publickey-credentials-create') || 
+      errName === 'SecurityError' ||
+      errorMsg.includes('publickey-credentials-create') ||
       (errName === 'NotAllowedError' && errorMsg.includes('Permissions Policy'))
     ) {
-      try {
-        const randomId = new Uint8Array(32);
-        window.crypto.getRandomValues(randomId);
-        const credentialId = bufferToBase64Url(randomId.buffer);
-        localStorage.setItem(credKey, credentialId);
-        localStorage.setItem(modeKey, 'isolated-enclave');
-        updateStoredAccountBiometricsFlag(resolvedId, true);
-
-        const activePin = getActiveSessionPin();
-        if (activePin) {
-          await linkBiometricsToVault(activePin, credentialId, resolvedId);
-        }
-
-        if (isPinSet(resolvedId) && !getLastPinVerifiedAt(resolvedId)) {
-          recordPinVerified(resolvedId);
-        }
-        return { success: true };
-      } catch {
-        return { 
-          success: false, 
-          error: isEn
-            ? 'Biometric sensor access is restricted inside this embedded frame. Please use your 4-digit PIN.'
-            : '미리보기 창(iFrame) 보안 정책으로 인해 생체 센서 접근이 제한되었습니다. 4자리 PIN을 이용해 주세요.' 
-        };
-      }
+      return {
+        success: false,
+        error: isEn
+          ? 'Biometric sensor access is restricted inside this embedded frame. Please use your 4-digit PIN.'
+          : '미리보기 창(iFrame) 보안 정책으로 인해 생체 센서 접근이 제한되었습니다. 4자리 PIN을 이용해 주세요.',
+      };
     }
 
     if (errName === 'NotAllowedError') {
@@ -496,12 +448,11 @@ export async function verifyBiometric(
   const mode = modeKey ? localStorage.getItem(modeKey) : null;
   const activateSession = options?.activateSession !== false;
 
-  // Helper to unlock crypto vault and decrypt cards upon successful biometric verification
-  const unlockVaultOnSuccess = async () => {
+  const unlockVaultOnSuccess = async (prfSecret?: ArrayBuffer | Uint8Array | null) => {
     if (!activateSession) return;
     setSessionLocked(false, resolvedId);
     try {
-      const vaultKey = await unlockVaultWithBiometrics(storedRawId, resolvedId);
+      const vaultKey = await unlockVaultWithBiometrics(storedRawId, resolvedId, prfSecret);
       if (vaultKey) {
         const { decryptStoredCards } = await import('./initialCards');
         await decryptStoredCards(vaultKey, resolvedId);
@@ -511,11 +462,14 @@ export async function verifyBiometric(
     }
   };
 
-  // If created via local isolated enclave or in iframe with restricted permissions policy
   if (mode === 'isolated-enclave' || isPermissionsPolicyRestricted() || !window.PublicKeyCredential) {
-    await new Promise((res) => setTimeout(res, 350));
-    await unlockVaultOnSuccess();
-    return { success: true };
+    return {
+      success: false,
+      requiresPinRevalidation: true,
+      error: isEn
+        ? 'Hardware WebAuthn verification is required. Please enter your 4-digit PIN.'
+        : '하드웨어 생체 인증을 사용할 수 없는 환경입니다. 4자리 PIN으로 잠금을 해제해 주세요.',
+    };
   }
 
   try {
@@ -541,8 +495,12 @@ export async function verifyBiometric(
       publicKey: publicKeyCredentialRequestOptions,
     })) as PublicKeyCredential | null;
 
-    if (assertion) {
-      await unlockVaultOnSuccess();
+    if (assertion && assertion.response) {
+      const extResults =
+        typeof assertion.getClientExtensionResults === 'function'
+          ? (assertion.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } })
+          : undefined;
+      await unlockVaultOnSuccess(extResults?.prf?.results?.first ?? null);
       return { success: true };
     }
 
@@ -554,12 +512,17 @@ export async function verifyBiometric(
     const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
     const errorMsg = err instanceof Error ? err.message : '';
     if (
-      errName === 'SecurityError' || 
-      errorMsg.includes('publickey-credentials-get') || 
+      errName === 'SecurityError' ||
+      errorMsg.includes('publickey-credentials-get') ||
       (errName === 'NotAllowedError' && errorMsg.includes('Permissions Policy'))
     ) {
-      await unlockVaultOnSuccess();
-      return { success: true };
+      return {
+        success: false,
+        requiresPinRevalidation: true,
+        error: isEn
+          ? 'Biometric sensor access is blocked in this frame. Please use your 4-digit PIN.'
+          : '현재 프레임 정책으로 인해 생체 인증에 접근할 수 없습니다. 4자리 PIN을 입력해 주세요.',
+      };
     }
 
     console.warn('Biometric verification notice:', err);

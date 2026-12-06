@@ -22,7 +22,7 @@ import {
 import { BusinessCardFront } from './BusinessCardFront';
 import { cropAndCompressCardImage } from '../utils/imageProcess';
 import { ParsedCardFields, parseBusinessCardText } from '../utils/parseBusinessCardText';
-import { sanitizeExternalUrl } from '../utils/sanitizeUrl';
+import { sanitizeExternalUrl, sanitizeSafeImageSrc } from '../utils/sanitizeUrl';
 import {
   CardSerializer,
   parseSlugFromInput,
@@ -294,11 +294,15 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
 
   // VIEWER MODE: Original Photo & Dual Comparison
   if (isViewerMode && card) {
+    const safeScannedFront = sanitizeSafeImageSrc(card.scannedImage, { allowSvgDataUri: false });
+    const safeScannedBack = sanitizeSafeImageSrc(card.scannedImageBack, { allowSvgDataUri: false });
+
     const downloadOriginalPhoto = () => {
-      if (!card.scannedImage) return;
+      if (!safeScannedFront) return;
+      const safeFileBase = (card.data.name || 'card').replace(/[^a-zA-Z0-9가-힣._-]/g, '_');
       const a = document.createElement('a');
-      a.href = card.scannedImage;
-      a.download = `${card.data.name || 'card'}-physical-archive.jpg`;
+      a.href = safeScannedFront;
+      a.download = `${safeFileBase}-physical-archive.jpg`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -330,7 +334,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {card.scannedImage && (
+              {safeScannedFront && (
                 <button
                   type="button"
                   onClick={downloadOriginalPhoto}
@@ -397,9 +401,9 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
             {viewTab === 'photo' && (
               <div className="w-full max-w-xl flex flex-col items-center gap-4 animate-in fade-in duration-150">
                 <div className="relative rounded-2xl overflow-hidden border border-[var(--app-border)] shadow-[var(--app-shadow)] bg-[var(--app-bg)] aspect-[9/5] w-full flex items-center justify-center">
-                  {card.scannedImage ? (
+                  {safeScannedFront ? (
                     <img
-                      src={card.scannedImage}
+                      src={safeScannedFront}
                       alt={isEn ? 'Archived physical card front' : '보관된 실물 명함 앞면'}
                       className="w-full h-full object-cover select-none"
                     />
@@ -409,10 +413,10 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
                     </div>
                   )}
                 </div>
-                {card.scannedImageBack && (
+                {safeScannedBack && (
                   <div className="relative rounded-2xl overflow-hidden border border-[var(--app-border)] shadow-[var(--app-shadow)] bg-[var(--app-bg)] aspect-[9/5] w-full flex items-center justify-center">
                     <img
-                      src={card.scannedImageBack}
+                      src={safeScannedBack}
                       alt={isEn ? 'Archived physical card back' : '보관된 실물 명함 뒷면'}
                       className="w-full h-full object-cover select-none"
                     />
@@ -428,9 +432,9 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
                     {isEn ? 'Physical Capture' : '실물 촬영본'}
                   </span>
                   <div className="rounded-2xl overflow-hidden border border-[var(--app-border)] shadow-[var(--app-shadow)] bg-[var(--app-bg)] aspect-[9/5] w-full flex items-center justify-center">
-                    {card.scannedImage ? (
+                    {safeScannedFront ? (
                       <img
-                        src={card.scannedImage}
+                        src={safeScannedFront}
                         alt={isEn ? 'Physical Card' : '실물 명함'}
                         className="w-full h-full object-cover"
                       />

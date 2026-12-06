@@ -203,15 +203,127 @@ export async function decryptCardsVault(envelope: EncryptedEnvelope, keyOrPin: C
   return Array.isArray(parsed) ? parsed : [];
 }
 
+const BIO_KEY_DB_NAME = 'eerum_device_enclave_v1';
+const BIO_KEY_STORE_NAME = 'wrapping_keys';
+
+function openBiometricKeyDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(BIO_KEY_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(BIO_KEY_STORE_NAME)) {
+          db.createObjectStore(BIO_KEY_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function getOrCreateNonExtractableBioKey(storageKey: string): Promise<CryptoKey | null> {
+  const db = await openBiometricKeyDb();
+  if (!db) return null;
+  try {
+    const existing = await new Promise<CryptoKey | null>((resolve) => {
+      const tx = db.transaction(BIO_KEY_STORE_NAME, 'readonly');
+      const req = tx.objectStore(BIO_KEY_STORE_NAME).get(storageKey);
+      req.onsuccess = () => resolve((req.result as CryptoKey | undefined) || null);
+      req.onerror = () => resolve(null);
+    });
+    if (existing) return existing;
+
+    const generated = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 },
+      false, // Non-extractable: key material never exposed to JS or localStorage
+      ['encrypt', 'decrypt']
+    );
+
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(BIO_KEY_STORE_NAME, 'readwrite');
+      tx.objectStore(BIO_KEY_STORE_NAME).put(generated, storageKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+
+    return generated;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+async function readNonExtractableBioKey(storageKey: string): Promise<CryptoKey | null> {
+  const db = await openBiometricKeyDb();
+  if (!db) return null;
+  try {
+    return await new Promise<CryptoKey | null>((resolve) => {
+      const tx = db.transaction(BIO_KEY_STORE_NAME, 'readonly');
+      const req = tx.objectStore(BIO_KEY_STORE_NAME).get(storageKey);
+      req.onsuccess = () => resolve((req.result as CryptoKey | undefined) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+async function deleteNonExtractableBioKey(storageKey: string): Promise<void> {
+  const db = await openBiometricKeyDb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(BIO_KEY_STORE_NAME, 'readwrite');
+      tx.objectStore(BIO_KEY_STORE_NAME).delete(storageKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore cleanup failure
+  } finally {
+    db.close();
+  }
+}
+
+async function deriveKeyFromPrfSecret(prfSecret: Uint8Array, salt: Uint8Array): Promise<CryptoKey> {
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    toArrayBufferView(prfSecret),
+    { name: 'HKDF' },
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: toArrayBufferView(salt),
+      info: new TextEncoder().encode('eerum-webauthn-vault-wrap-v2'),
+    },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
 /**
  * Enclave Key Wrapping for Biometric Authentication:
- * Derives a device-bound biometric wrapping key to securely unlock the cards vault
- * upon successful WebAuthn / Enclave biometric verification.
+ * Wraps the vault encryption key using either hardware WebAuthn PRF output
+ * or a non-extractable device-bound CryptoKey stored in IndexedDB (never derived from localStorage).
  */
 export async function linkBiometricsToVault(
   pin: string,
   credentialId: string,
-  accountId?: string | null
+  accountId?: string | null,
+  prfSecret?: ArrayBuffer | Uint8Array | null
 ): Promise<void> {
   if (typeof window === 'undefined' || !credentialId) return;
   const storageKey = getAccountBioVaultKey(accountId);
@@ -222,31 +334,33 @@ export async function linkBiometricsToVault(
     const pinKey = await deriveKeyFromPin(pin, salt);
     const rawPinKey = await crypto.subtle.exportKey('raw', pinKey);
 
-    // Derive biometric device key
-    const bioSalt = base64ToBuffer(credentialId.slice(0, 24).padEnd(24, 'A')).slice(0, 16);
-    const bioBaseKey = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(`biometric_enclave_${credentialId}`),
-      { name: 'PBKDF2' },
-      false,
-      ['deriveKey']
-    );
-    const bioKey = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: toArrayBufferView(bioSalt), iterations: 50000, hash: 'SHA-256' },
-      bioBaseKey,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
+    let wrappingKey: CryptoKey | null = null;
+    let wrapMode: 'prf' | 'idb-nonextractable' = 'idb-nonextractable';
+    let prfSalt: Uint8Array | null = null;
 
-    // Encrypt the raw PIN key bytes with the biometric key
+    if (prfSecret && prfSecret.byteLength >= 16) {
+      const saltBytes = toArrayBufferView(new Uint8Array(16));
+      crypto.getRandomValues(saltBytes);
+      prfSalt = saltBytes;
+      const prfBytes = prfSecret instanceof Uint8Array ? prfSecret : new Uint8Array(prfSecret);
+      wrappingKey = await deriveKeyFromPrfSecret(prfBytes, saltBytes);
+      wrapMode = 'prf';
+    } else {
+      wrappingKey = await getOrCreateNonExtractableBioKey(storageKey);
+      wrapMode = 'idb-nonextractable';
+    }
+
+    if (!wrappingKey) return;
+
     const iv = new Uint8Array(12);
     crypto.getRandomValues(iv);
-    const wrappedKeyBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, bioKey, rawPinKey);
+    const wrappedKeyBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, rawPinKey);
 
     const vaultToken = {
-      version: 1,
+      version: 2,
+      mode: wrapMode,
       salt: bufferToBase64(salt),
+      ...(prfSalt ? { prfSalt: bufferToBase64(prfSalt) } : {}),
       iv: bufferToBase64(iv),
       wrapped: bufferToBase64(wrappedKeyBuffer),
     };
@@ -258,11 +372,12 @@ export async function linkBiometricsToVault(
 }
 
 /**
- * Unwraps the vault encryption key upon successful biometric authentication
+ * Unwraps the vault encryption key upon successful WebAuthn biometric assertion.
  */
 export async function unlockVaultWithBiometrics(
   credentialId: string,
-  accountId?: string | null
+  accountId?: string | null,
+  prfSecret?: ArrayBuffer | Uint8Array | null
 ): Promise<CryptoKey | null> {
   if (typeof window === 'undefined' || !credentialId) return null;
   const storageKey = getAccountBioVaultKey(accountId);
@@ -270,28 +385,34 @@ export async function unlockVaultWithBiometrics(
   try {
     const rawToken = localStorage.getItem(storageKey);
     if (!rawToken) return null;
-    const token = JSON.parse(rawToken);
+    const token = JSON.parse(rawToken) as {
+      version?: number;
+      mode?: string;
+      prfSalt?: string;
+      iv?: string;
+      wrapped?: string;
+    };
 
-    const bioSalt = base64ToBuffer(credentialId.slice(0, 24).padEnd(24, 'A')).slice(0, 16);
-    const bioBaseKey = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(`biometric_enclave_${credentialId}`),
-      { name: 'PBKDF2' },
-      false,
-      ['deriveKey']
-    );
-    const bioKey = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: toArrayBufferView(bioSalt), iterations: 50000, hash: 'SHA-256' },
-      bioBaseKey,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
+    // Reject legacy v1 tokens derived from plaintext localStorage credentialId
+    if (token.version !== 2 || !token.iv || !token.wrapped) {
+      return null;
+    }
+
+    let wrappingKey: CryptoKey | null = null;
+    if (token.mode === 'prf') {
+      if (!prfSecret || !token.prfSalt) return null;
+      const prfBytes = prfSecret instanceof Uint8Array ? prfSecret : new Uint8Array(prfSecret);
+      wrappingKey = await deriveKeyFromPrfSecret(prfBytes, base64ToBuffer(token.prfSalt));
+    } else if (token.mode === 'idb-nonextractable') {
+      wrappingKey = await readNonExtractableBioKey(storageKey);
+    }
+
+    if (!wrappingKey) return null;
 
     const iv = base64ToBuffer(token.iv);
     const wrappedBytes = base64ToBuffer(token.wrapped);
 
-    const rawPinKey = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, bioKey, wrappedBytes);
+    const rawPinKey = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrappingKey, wrappedBytes);
     const importedVaultKey = await crypto.subtle.importKey(
       'raw',
       rawPinKey,
@@ -328,4 +449,5 @@ export function clearBiometricVault(accountId?: string | null): void {
   const storageKey = getAccountBioVaultKey(accountId);
   if (!storageKey) return;
   localStorage.removeItem(storageKey);
+  void deleteNonExtractableBioKey(storageKey);
 }

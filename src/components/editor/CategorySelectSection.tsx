@@ -8,7 +8,7 @@ import {
 import { useLocale } from '../../hooks/useLocale';
 
 export const EDITOR_INPUT_CLASS =
-  'w-full px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] text-xs sm:text-[13px] transition-colors';
+  'w-full px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] text-base sm:text-[13px] transition-colors';
 
 export interface CategorySelectSectionProps {
   category?: string;

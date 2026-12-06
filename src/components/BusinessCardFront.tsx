@@ -5,6 +5,7 @@ import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { Check, Copy } from 'lucide-react';
 import { SandboxedCardRenderer } from './SandboxedCardRenderer';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
+import { sanitizeSafeImageSrc } from '../utils/sanitizeUrl';
 import { useLocale } from '../hooks/useLocale';
 
 interface BusinessCardFrontProps {
@@ -51,7 +52,14 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
   const isVerticalCard = isVerticalLayout(layout_type);
   const isPortrait = isVerticalCard || orientation === 'portrait';
   const customBgHex = normalizeHexColor(card_features?.custom_bg_color) || undefined;
-  const customBgImage = (card_features?.custom_bg_image || '').trim();
+  const customBgImage = useMemo(
+    () => sanitizeSafeImageSrc(card_features?.custom_bg_image, { allowSvgDataUri: true }),
+    [card_features?.custom_bg_image]
+  );
+  const safePhotoUrl = useMemo(
+    () => sanitizeSafeImageSrc(photoUrl, { allowSvgDataUri: true }),
+    [photoUrl]
+  );
   const themeStyles = useMemo(
     () => resolveThemeStyles(theme, customBgHex),
     [theme, customBgHex]
@@ -108,7 +116,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
   }
 
   // Authentic Physical Card Photo Face Rendering
-  if (isPhotoCard && photoUrl) {
+  if (isPhotoCard && safePhotoUrl) {
     return (
       <div
         className={`relative w-full h-full select-none overflow-hidden rounded-2xl ${
@@ -120,7 +128,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
         }}
       >
         <img
-          src={photoUrl}
+          src={safePhotoUrl}
           alt={primaryName || (isEn ? 'Business card photo' : '명함 사진')}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover rounded-2xl"
@@ -163,7 +171,10 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
   const showSubOrg = card_features?.show_sub_org !== false;
   const showAddress =
     card_features?.show_address !== false && data.details?.show_address !== false;
-  const customLogo = card_features?.custom_logo;
+  const customLogo = useMemo(
+    () => sanitizeSafeImageSrc(card_features?.custom_logo, { allowSvgDataUri: true }),
+    [card_features?.custom_logo]
+  );
   const monogram = card_features?.monogram_text || generateMonogram(primaryName, subName);
 
   // English address resolution without legacy Cheongdam placeholder or duplicate Korean address

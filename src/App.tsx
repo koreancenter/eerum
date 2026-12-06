@@ -115,9 +115,6 @@ export default function App() {
     scale: 1,
   });
 
-  // Tracks legacy welcome intro toggle; active authentication is governed by vault.activeAccount
-  const [, setShowWelcomeIntro] = useState<boolean>(false);
-
   useEffect(() => {
     applyAppTheme(loadStoredAppTheme(), false);
   }, []);
@@ -146,7 +143,6 @@ export default function App() {
     setActiveTab,
     setIsSamplePreview,
     setIsFlipped,
-    setShowWelcomeIntro,
     onCleanPublicRoute: handleCleanPublicRoute,
     preferredNewCardTheme: isSamplePreview ? activeSampleMyCard?.theme : undefined,
   });
@@ -181,7 +177,6 @@ export default function App() {
     setIsFlipped(false);
     setIsMemoOpen(false);
     setActiveTab('my-card');
-    setShowWelcomeIntro(false);
     setIsSamplePreview(true);
   }, []);
 
@@ -413,7 +408,6 @@ export default function App() {
 
   const handleDetectP2PRoom = useCallback(
     (roomId: string) => {
-      setShowWelcomeIntro(false);
       setIsSamplePreview(false);
       modals.openP2PReceive(roomId);
     },
@@ -426,7 +420,6 @@ export default function App() {
       vault.handleRestoreVaultBackup(backupPayload, mode, {
         updateNewerDuplicates: false,
       });
-      setShowWelcomeIntro(false);
       setIsSamplePreview(false);
       const hasIncomingMyCards = p2pPayload.cards.some((c) => Boolean(c.isMyCard));
       if (!hasIncomingMyCards && vault.myCards.length === 0) {
@@ -476,7 +469,6 @@ export default function App() {
     if (!pendingQuickQr) return;
     if (vault.isPinConfigured && vault.isLocked) return;
 
-    setShowWelcomeIntro(false);
     setIsSamplePreview(false);
     setActiveTab('my-card');
 
@@ -533,7 +525,6 @@ export default function App() {
       return;
     }
 
-    setShowWelcomeIntro(false);
     setIsSamplePreview(false);
     if (nextTab === 'my-card') {
       cleanPublicUrlToRoot();

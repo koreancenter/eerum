@@ -5,7 +5,7 @@ import { resolveThemeStyles, normalizeHexColor, isVerticalLayout } from '../cons
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { SandboxedCardRenderer } from './SandboxedCardRenderer';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
-import { sanitizeExternalUrl } from '../utils/sanitizeUrl';
+import { sanitizeExternalUrl, sanitizeSafeImageSrc } from '../utils/sanitizeUrl';
 import { useLocale } from '../hooks/useLocale';
 
 interface BusinessCardBackProps {
@@ -39,7 +39,14 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
   );
 
   const customBgHex = normalizeHexColor(card_features?.custom_bg_color) || undefined;
-  const customBgImage = (card_features?.custom_bg_image || '').trim();
+  const customBgImage = useMemo(
+    () => sanitizeSafeImageSrc(card_features?.custom_bg_image, { allowSvgDataUri: true }),
+    [card_features?.custom_bg_image]
+  );
+  const safeBackPhotoUrl = useMemo(
+    () => sanitizeSafeImageSrc(backPhotoUrl, { allowSvgDataUri: true }),
+    [backPhotoUrl]
+  );
   const themeStyles = useMemo(
     () => resolveThemeStyles(theme, customBgHex),
     [theme, customBgHex]
@@ -95,7 +102,7 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
   }
 
   // Authentic Physical Card Back Photo
-  if (backPhotoUrl) {
+  if (safeBackPhotoUrl) {
     return (
       <div
         className={`relative w-full h-full select-none overflow-hidden rounded-2xl ${
@@ -107,7 +114,7 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
         }}
       >
         <img
-          src={backPhotoUrl}
+          src={safeBackPhotoUrl}
           alt={isEn ? 'Business card back' : '명함 뒷면'}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover rounded-2xl"

@@ -9,8 +9,6 @@ export interface EncryptedEnvelope {
   ciphertext: string;
 }
 
-const SESSION_VAULT_KEY = 'app_session_vault_key';
-
 let activeMemoryKey: CryptoKey | null = null;
 let activeMemoryPin: string | null = null;
 
@@ -36,7 +34,4 @@ export function getActiveSessionPin(): string | null {
 export function clearActiveSessionKey(): void {
   activeMemoryKey = null;
   activeMemoryPin = null;
-  if (typeof sessionStorage !== 'undefined') {
-    sessionStorage.removeItem(SESSION_VAULT_KEY);
-  }
 }

@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { motion, useMotionValue, useTransform, animate } from 'framer-motion';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
 import { resolveThemeStyles, isVerticalLayout } from '../constants/templates';
@@ -56,6 +55,8 @@ interface GestureState {
   lastX: number;
   axis: 'x' | 'y' | null;
 }
+
+const SPRING_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 export const CardContainer: React.FC<CardContainerProps> = ({
   data,
@@ -125,20 +126,37 @@ export const CardContainer: React.FC<CardContainerProps> = ({
   const canGoPrev = hasPrev ?? Boolean(onSwipePrev);
   const canGoNext = hasNext ?? Boolean(onSwipeNext);
 
-  // GPU-accelerated motion values for 60fps mobile-native finger tracking
-  const dragX = useMotionValue(0);
-  const dragRotateZ = useTransform(dragX, [-240, 0, 240], [-2.2, 0, 2.2]);
-  const dragScale = useTransform(dragX, [-240, 0, 240], [0.96, 1, 0.96]);
-  const dragOpacity = useTransform(dragX, [-260, 0, 260], [0.42, 1, 0.42]);
-
   const [isDraggingHorizontal, setIsDraggingHorizontal] = useState(false);
   const gestureRef = useRef<GestureState | null>(null);
   const didSwipeRef = useRef(false);
   const clickResetTimerRef = useRef<number | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
   const pendingSlideDirRef = useRef<-1 | 0 | 1>(0);
   const isTransitioningRef = useRef(false);
 
-  // Subtle tactile haptic vibration feedback for mobile devices (Vibration API)
+  // GPU-composited imperative drag transform without JS spring animation library overhead
+  const applyWrapperTransform = useCallback(
+    (x: number, durationMs = 0, timing = SPRING_EASE) => {
+      const el = canvasWrapperRef.current;
+      if (!el) return;
+      const clampedX = Math.max(-240, Math.min(240, x));
+      const rotateZ = (clampedX / 240) * 2.2;
+      const scale = 1 - Math.min(0.04, (Math.abs(clampedX) / 240) * 0.04);
+      const opacity = 1 - Math.min(0.58, (Math.abs(clampedX) / 260) * 0.58);
+
+      el.style.transition =
+        durationMs > 0
+          ? `transform ${durationMs}ms ${timing}, opacity ${durationMs}ms ease`
+          : 'none';
+      el.style.transform =
+        clampedX === 0
+          ? 'translate3d(0px, 0, 0) rotateZ(0deg) scale(1)'
+          : `translate3d(${clampedX.toFixed(1)}px, 0, 0) rotateZ(${rotateZ.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      el.style.opacity = clampedX === 0 ? '1' : opacity.toFixed(3);
+    },
+    []
+  );
+
   const triggerHapticFeedback = useCallback((durationMs = 5) => {
     if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
@@ -154,31 +172,34 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     onFlip();
   }, [triggerHapticFeedback, onFlip]);
 
-  // Directional spring entrance when active card changes in carousel
+  // Directional entrance when active card changes in carousel
   useEffect(() => {
     const dir = pendingSlideDirRef.current;
     if (dir !== 0) {
-      dragX.set(dir * 96);
       pendingSlideDirRef.current = 0;
-      const controls = animate(dragX, 0, {
-        type: 'spring',
-        stiffness: 400,
-        damping: 34,
-        mass: 0.8,
+      applyWrapperTransform(dir * 96, 0);
+      const raf = window.requestAnimationFrame(() => {
+        applyWrapperTransform(0, 320, SPRING_EASE);
       });
-      controls.then(() => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      transitionTimerRef.current = window.setTimeout(() => {
         isTransitioningRef.current = false;
-      });
-      return () => controls.stop();
+      }, 320);
+      return () => window.cancelAnimationFrame(raf);
     }
-    dragX.set(0);
+    applyWrapperTransform(0, 0);
     isTransitioningRef.current = false;
-  }, [cardKey, data, dragX]);
+  }, [cardKey, data, applyWrapperTransform]);
 
   useEffect(() => {
     return () => {
       if (clickResetTimerRef.current !== null) {
         window.clearTimeout(clickResetTimerRef.current);
+      }
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
       }
     };
   }, []);
@@ -188,26 +209,28 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     isTransitioningRef.current = true;
     triggerHapticFeedback(7);
     pendingSlideDirRef.current = -1;
-    animate(dragX, 88, { duration: 0.1, ease: 'easeOut' }).then(() => {
+    applyWrapperTransform(88, 100, 'ease-out');
+    window.setTimeout(() => {
       onSwipePrev();
       window.setTimeout(() => {
         isTransitioningRef.current = false;
       }, 60);
-    });
-  }, [onSwipePrev, canGoPrev, triggerHapticFeedback, dragX]);
+    }, 100);
+  }, [onSwipePrev, canGoPrev, triggerHapticFeedback, applyWrapperTransform]);
 
   const triggerNextCard = useCallback(() => {
     if (!onSwipeNext || !canGoNext || isTransitioningRef.current) return;
     isTransitioningRef.current = true;
     triggerHapticFeedback(7);
     pendingSlideDirRef.current = 1;
-    animate(dragX, -88, { duration: 0.1, ease: 'easeOut' }).then(() => {
+    applyWrapperTransform(-88, 100, 'ease-out');
+    window.setTimeout(() => {
       onSwipeNext();
       window.setTimeout(() => {
         isTransitioningRef.current = false;
       }, 60);
-    });
-  }, [onSwipeNext, canGoNext, triggerHapticFeedback, dragX]);
+    }, 100);
+  }, [onSwipeNext, canGoNext, triggerHapticFeedback, applyWrapperTransform]);
 
   // Keyboard arrow navigation when carousel controls are active
   useEffect(() => {
@@ -282,7 +305,6 @@ export const CardContainer: React.FC<CardContainerProps> = ({
       const dist = Math.hypot(dx, dy);
       if (dist < 8) return;
 
-      // Disambiguate vertical scroll vs horizontal swipe
       if (Math.abs(dy) > Math.abs(dx) * 1.15) {
         g.axis = 'y';
         return;
@@ -300,7 +322,6 @@ export const CardContainer: React.FC<CardContainerProps> = ({
 
     if (g.axis !== 'x') return;
 
-    // Apply rubber-band resistance at carousel boundaries or when standalone
     let effectiveDx = dx;
     if (hasCarouselNavigation) {
       const hittingLeftEdge = dx > 0 && !canGoPrev;
@@ -312,7 +333,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
       effectiveDx = Math.sign(dx) * Math.min(64, Math.abs(dx) * 0.35);
     }
 
-    dragX.set(effectiveDx);
+    applyWrapperTransform(effectiveDx, 0);
   };
 
   const finishGesture = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
@@ -337,13 +358,13 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     scheduleDidSwipeReset();
 
     if (cancelled) {
-      animate(dragX, 0, { type: 'spring', stiffness: 460, damping: 34 });
+      applyWrapperTransform(0, 260, SPRING_EASE);
       return;
     }
 
     const dx = (e.clientX || g.lastX) - g.startX;
     const elapsed = Math.max(1, performance.now() - g.startTime);
-    const velocity = dx / elapsed; // px per ms
+    const velocity = dx / elapsed;
     const containerWidth = canvasWrapperRef.current?.offsetWidth || 320;
     const distanceThreshold = Math.min(68, Math.max(44, containerWidth * 0.18));
     const isFlick = Math.abs(velocity) > 0.32 && Math.abs(dx) > 18;
@@ -354,12 +375,13 @@ export const CardContainer: React.FC<CardContainerProps> = ({
         isTransitioningRef.current = true;
         triggerHapticFeedback(7);
         pendingSlideDirRef.current = 1;
-        animate(dragX, -110, { duration: 0.11, ease: 'easeOut' }).then(() => {
+        applyWrapperTransform(-110, 110, 'ease-out');
+        window.setTimeout(() => {
           onSwipeNext();
           window.setTimeout(() => {
             isTransitioningRef.current = false;
           }, 60);
-        });
+        }, 110);
         return;
       }
 
@@ -367,25 +389,24 @@ export const CardContainer: React.FC<CardContainerProps> = ({
         isTransitioningRef.current = true;
         triggerHapticFeedback(7);
         pendingSlideDirRef.current = -1;
-        animate(dragX, 110, { duration: 0.11, ease: 'easeOut' }).then(() => {
+        applyWrapperTransform(110, 110, 'ease-out');
+        window.setTimeout(() => {
           onSwipePrev();
           window.setTimeout(() => {
             isTransitioningRef.current = false;
           }, 60);
-        });
+        }, 110);
         return;
       }
 
-      // Snap back with spring physics
-      animate(dragX, 0, { type: 'spring', stiffness: 460, damping: 34 });
+      applyWrapperTransform(0, 280, SPRING_EASE);
       return;
     }
 
-    // Standalone single-card fallback: horizontal swipe flips card cleanly
     if (Math.abs(dx) > 40) {
       handleCardFlip();
     }
-    animate(dragX, 0, { type: 'spring', stiffness: 460, damping: 34 });
+    applyWrapperTransform(0, 280, SPRING_EASE);
   };
 
   const handleCardSurfaceClick = (e: React.MouseEvent) => {
@@ -419,30 +440,26 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     <div
       style={{
         maxWidth: isPortrait
-          ? 'min(100%, calc((100vh - 240px) * 5 / 8), 320px)'
+          ? 'min(100%, calc((100dvh - 240px) * 5 / 8), 320px)'
           : '560px',
-        maxHeight: isPortrait ? 'calc(100vh - 240px)' : 'none',
+        maxHeight: isPortrait ? 'calc(100dvh - 240px)' : 'none',
         width: '100%',
       }}
       className="mx-auto select-none flex flex-col items-center relative"
     >
-      {/* 3D Tactile Card Canvas - Framer Motion flip + horizontal swipe-to-switch */}
-      <motion.div
+      {/* 3D Tactile Card Canvas - Native GPU CSS Flip + Direct Swipe Tracking */}
+      <div
         ref={canvasWrapperRef}
         style={{
           touchAction: disableSwipe ? undefined : 'pan-y',
-          x: disableSwipe ? undefined : dragX,
-          rotateZ: disableSwipe ? undefined : dragRotateZ,
-          scale: disableSwipe ? undefined : dragScale,
-          opacity: disableSwipe ? undefined : dragOpacity,
         }}
-        className={`w-full [perspective:1400px] relative flex justify-center items-center ${
+        className={`w-full [perspective:1400px] relative flex justify-center items-center will-change-transform ${
           isDraggingHorizontal ? 'cursor-grabbing' : ''
         }`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={(e) => finishGesture(e, false)}
-        onPointerCancel={(e) => finishGesture(e, true)}
+        onPointerDown={disableSwipe ? undefined : handlePointerDown}
+        onPointerMove={disableSwipe ? undefined : handlePointerMove}
+        onPointerUp={disableSwipe ? undefined : (e) => finishGesture(e, false)}
+        onPointerCancel={disableSwipe ? undefined : (e) => finishGesture(e, true)}
       >
         {/* Subtle Desktop Prev/Next Carousel Chevrons */}
         {showCarouselControls && canGoPrev && (
@@ -475,29 +492,24 @@ export const CardContainer: React.FC<CardContainerProps> = ({
           </button>
         )}
 
-        <motion.div
+        <div
           ref={cardRef}
           onClick={handleCardSurfaceClick}
           data-card-contrast={themeHarmony.contrastMetrics.isLightCanvas ? 'light-canvas' : 'dark-canvas'}
-          animate={{
-            rotateY: isFlipped ? 180 : 0,
-          }}
-          transition={{
-            rotateY: { duration: 0.65, ease: [0.16, 1, 0.3, 1] },
-          }}
-          whileHover={isDraggingHorizontal ? undefined : { scale: 1.012 }}
-          whileTap={isDraggingHorizontal ? undefined : { scale: 0.988 }}
           style={{
             ...themeHarmony.cssVars,
+            transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
             transformStyle: 'preserve-3d',
             WebkitTransformStyle: 'preserve-3d',
             maxWidth: isPortrait
-              ? 'min(100%, calc((100vh - 240px) * 5 / 8), 320px)'
+              ? 'min(100%, calc((100dvh - 240px) * 5 / 8), 320px)'
               : '100%',
-            maxHeight: isPortrait ? 'calc(100vh - 240px)' : 'none',
+            maxHeight: isPortrait ? 'calc(100dvh - 240px)' : 'none',
             boxShadow: themeHarmony.cardShadow,
           }}
-          className="relative w-full cursor-pointer group rounded-2xl transition-shadow duration-300"
+          className={`relative w-full cursor-pointer group rounded-2xl transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+            isDraggingHorizontal ? '' : 'card-interactive-hover'
+          } active:scale-[0.988]`}
         >
           {/* Optional Top-Right Discreet Flip Trigger Badge */}
           {showFlipBadge && (
@@ -512,11 +524,11 @@ export const CardContainer: React.FC<CardContainerProps> = ({
                 borderColor: themeHarmony.badgeBorder,
                 color: themeHarmony.badgeText,
               }}
-              className="absolute top-3 right-3 z-30 opacity-50 group-hover:opacity-100 transition-[opacity,background-color,border-color,color] duration-200 p-1.5 rounded-full backdrop-blur-md border cursor-pointer hover:scale-105 active:scale-95"
+              className="absolute top-3 right-3 z-30 opacity-65 sm:opacity-50 group-hover:opacity-100 transition-[opacity,background-color,border-color,color] duration-200 p-2 sm:p-1.5 rounded-full backdrop-blur-md border cursor-pointer hover:scale-105 active:scale-95"
               title={isEn ? 'Flip card (click)' : '앞·뒷면 뒤집기 (클릭)'}
               aria-label={isEn ? 'Flip card' : '앞·뒷면 뒤집기'}
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             </button>
           )}
 
@@ -566,8 +578,8 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               html_back={html_back}
             />
           </div>
-        </motion.div>
-      </motion.div>
+        </div>
+      </div>
 
       {/* Bottom Actions: Centered beneath Card */}
       {!hideActions && (

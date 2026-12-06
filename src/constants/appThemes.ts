@@ -26,7 +26,7 @@ export const APP_THEMES: AppThemeDefinition[] = [
     labelEn: 'Editorial Cream',
     description: 'Warm & Stylish',
     bg: '#FAF7F2',
-    accent: '#D95D39',
+    accent: '#C24826',
     highlight: '#F2E2CE',
   },
   {
@@ -35,7 +35,7 @@ export const APP_THEMES: AppThemeDefinition[] = [
     labelEn: 'Pop Vermilion',
     description: 'Energetic & Youthful',
     bg: '#FFFDF5',
-    accent: '#E63946',
+    accent: '#CA2433',
     highlight: '#FFB703',
   },
   {

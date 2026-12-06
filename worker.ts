@@ -10,6 +10,7 @@ import {
   buildUpsertInputFromPayload,
   constantTimeEqual,
   hashOwnerKeySha256,
+  sanitizeWalletCardsForStorage,
   type D1DatabaseLike,
 } from './server/storageTypes';
 import {
@@ -73,12 +74,7 @@ function extractEdgeClientIp(request: Request): string {
   if (cfIp && cfIp.trim()) {
     return cfIp.trim().slice(0, 128);
   }
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded && forwarded.trim()) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first.slice(0, 128);
-  }
-  return 'unknown';
+  return 'edge-client';
 }
 
 function checkEdgeP2PRateLimit(
@@ -269,20 +265,42 @@ function jsonResponse<T>(body: T, headers: Record<string, string>, status = 200)
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function buildApiCorsHeaders(request: Request, env: Env, url: URL): Record<string, string> {
+  const baseDomain = (env.BASE_DOMAIN || 'eerum.goguma.app').toLowerCase();
+  const origin = request.headers.get('origin');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Content-Type-Options': 'nosniff',
+    'Vary': 'Origin',
+  };
+
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      const isTrusted =
+        originUrl.origin === url.origin ||
+        isPlatformDomain(originUrl.hostname, baseDomain);
+      if (isTrusted) {
+        headers['Access-Control-Allow-Origin'] = originUrl.origin;
+        headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+        headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Owner-Key';
+      }
+    } catch {
+      // Omit CORS headers for malformed origins
+    }
+  }
+
+  return headers;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const storage = new D1StorageAdapter(env.DB);
-
-    const corsHeaders: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Owner-Key',
-    };
+    const corsHeaders = buildApiCorsHeaders(request, env, url);
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: corsHeaders });
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
 
     // 0. Search Engine Crawlers & Lighthouse SEO (robots.txt and sitemap.xml)
@@ -333,6 +351,22 @@ export default {
         },
         corsHeaders
       );
+    }
+
+    // Apply edge IP rate limiting on all API mutation/lookup routes
+    if (
+      url.pathname === '/api/cards' ||
+      url.pathname === '/api/resolve' ||
+      url.pathname === '/api/sync'
+    ) {
+      const apiRate = checkEdgeP2PRateLimit(request);
+      if (!apiRate.allowed) {
+        return jsonResponse(
+          createApiError('Too many requests. Please try again later.'),
+          { ...corsHeaders, ...apiRate.headers },
+          429
+        );
+      }
     }
 
     // 2. Direct Card Resolution: GET /api/resolve?slug=... or ?domain=...
@@ -427,8 +461,11 @@ export default {
           return jsonResponse<GetCardsResponse>({ success: true, card }, corsHeaders);
         }
 
-        const cards = await storage.listPublicCards(50);
-        return jsonResponse<GetCardsResponse>({ success: true, cards }, corsHeaders);
+        return jsonResponse<GetCardsResponse>(
+          createApiError('Query parameter "slug" or "domain" is required'),
+          corsHeaders,
+          400
+        );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Query failed';
         return jsonResponse<GetCardsResponse>(createApiError(message), corsHeaders, 500);
@@ -571,11 +608,12 @@ export default {
 
     // 5. Cross-Device Anonymous Sync: GET /api/sync?id=sync_xxxx
     if (url.pathname === '/api/sync' && request.method === 'GET') {
+      const noStoreSyncHeaders = { ...corsHeaders, 'Cache-Control': 'no-store' };
       const rawSyncId = url.searchParams.get('id') || '';
       if (!isValidSyncId(rawSyncId)) {
         return jsonResponse<GetSyncWalletResponse>(
           createApiError('Sync ID invalid or missing'),
-          corsHeaders,
+          noStoreSyncHeaders,
           400
         );
       }
@@ -586,13 +624,13 @@ export default {
         const cards = await storage.getWallet(syncId);
         return jsonResponse<GetSyncWalletResponse>(
           { success: true, syncId, cards },
-          corsHeaders
+          noStoreSyncHeaders
         );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Sync fetch failed';
         return jsonResponse<GetSyncWalletResponse>(
           createApiError(message),
-          corsHeaders,
+          noStoreSyncHeaders,
           500
         );
       }
@@ -600,12 +638,13 @@ export default {
 
     // 6. Cross-Device Anonymous Sync: POST /api/sync (Strictly isolated to wallets table)
     if (url.pathname === '/api/sync' && request.method === 'POST') {
+      const noStoreSyncHeaders = { ...corsHeaders, 'Cache-Control': 'no-store' };
       try {
         const parsed = await readJsonWithLimit(request);
         if (!parsed.ok) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError(parsed.error),
-            corsHeaders,
+            noStoreSyncHeaders,
             parsed.status
           );
         }
@@ -616,7 +655,7 @@ export default {
         if (!isValidSyncId(rawSyncId) || !Array.isArray(cards)) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError('Valid Sync ID and cards array required'),
-            corsHeaders,
+            noStoreSyncHeaders,
             400
           );
         }
@@ -624,23 +663,24 @@ export default {
         if (cards.length > MAX_SYNC_CARDS) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError(`Sync payload exceeds maximum of ${MAX_SYNC_CARDS} cards`),
-            corsHeaders,
+            noStoreSyncHeaders,
             400
           );
         }
 
         const syncId = rawSyncId.trim();
-        await storage.saveWallet(syncId, cards as never[]);
+        const sanitizedCards = sanitizeWalletCardsForStorage(cards);
+        await storage.saveWallet(syncId, sanitizedCards);
 
         return jsonResponse<PostSyncWalletResponse>(
-          { success: true, syncId, count: cards.length },
-          corsHeaders
+          { success: true, syncId, count: sanitizedCards.length },
+          noStoreSyncHeaders
         );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Sync save failed';
         return jsonResponse<PostSyncWalletResponse>(
           createApiError(message),
-          corsHeaders,
+          noStoreSyncHeaders,
           500
         );
       }
@@ -851,7 +891,9 @@ export default {
 
       if (assetRes.ok) {
         const headers = new Headers(assetRes.headers);
-        if (url.pathname.startsWith('/assets/')) {
+        if (url.pathname === '/sw.js' || /^\/workbox-.*\.js$/.test(url.pathname)) {
+          headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (url.pathname.startsWith('/assets/')) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           url.pathname === '/manifest.webmanifest' ||

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import { CardData } from '../types/card';
 import { downloadVCard, generateVCard } from '@/utils/cardExporter';
@@ -17,12 +17,17 @@ import {
   Printer,
   FileCode2,
   Wallpaper,
-  Sun,
-  Moon,
   Mail,
-  ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import { useLocale } from '@/hooks/useLocale';
+
+interface WakeLockSentinelLike {
+  released: boolean;
+  release: () => Promise<void>;
+  addEventListener?: (type: 'release', listener: () => void) => void;
+  removeEventListener?: (type: 'release', listener: () => void) => void;
+}
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -49,37 +54,120 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 }) => {
   const { isEn, t } = useLocale();
   const [copied, setCopied] = useState(false);
+  const [sharedCopied, setSharedCopied] = useState(false);
   const [qrType, setQrType] = useState<'url' | 'vcard'>('url');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [wallpaperTheme, setWallpaperTheme] = useState<LockscreenWallpaperTheme>('dark');
+  const [wallpaperTheme] = useState<LockscreenWallpaperTheme>('dark');
   const [isSavingWallpaper, setIsSavingWallpaper] = useState(false);
+  const [isWakeLockActive, setIsWakeLockActive] = useState(false);
 
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   const resolvedUrl = cardUrl || data.website || 'https://eerum.goguma.app/master';
 
+  // Generate high-contrast QR code
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
 
     const qrTarget = qrType === 'url' ? resolvedUrl : generateVCard(data);
     QRCode.toDataURL(qrTarget, {
-      width: 520,
-      margin: 1,
+      width: isMyCard ? 520 : 640,
+      margin: isMyCard ? 1 : 2.5,
       color: {
         dark: '#0A0A0B',
         light: '#FFFFFF',
       },
       errorCorrectionLevel: 'M',
     })
-      .then((url) => setQrDataUrl(url))
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
       .catch((err) => console.error('Failed to generate QR code:', err));
-  }, [isOpen, qrType, resolvedUrl, data]);
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, isMyCard, qrType, resolvedUrl, data]);
+
+  // Screen Wake Lock API for Quick QR style pass view
+  useEffect(() => {
+    if (!isOpen || isMyCard) return;
+    let isDisposed = false;
+
+    const requestWakeLock = async () => {
+      if (typeof navigator === 'undefined') return;
+      const navWithWakeLock = navigator as Navigator & {
+        wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+      };
+      if (!navWithWakeLock.wakeLock || typeof navWithWakeLock.wakeLock.request !== 'function') {
+        return;
+      }
+
+      try {
+        if (wakeLockRef.current && !wakeLockRef.current.released) {
+          return;
+        }
+        const sentinel = await navWithWakeLock.wakeLock.request('screen');
+        if (isDisposed) {
+          sentinel.release().catch(() => {});
+          return;
+        }
+        wakeLockRef.current = sentinel;
+        setIsWakeLockActive(true);
+        sentinel.addEventListener?.('release', () => {
+          if (!isDisposed) {
+            setIsWakeLockActive(false);
+          }
+        });
+      } catch {
+        if (!isDisposed) {
+          setIsWakeLockActive(false);
+        }
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !isDisposed) {
+        requestWakeLock();
+      }
+    };
+
+    requestWakeLock();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      isDisposed = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (wakeLockRef.current && !wakeLockRef.current.released) {
+        wakeLockRef.current.release().catch(() => {});
+      }
+      wakeLockRef.current = null;
+      setIsWakeLockActive(false);
+    };
+  }, [isOpen, isMyCard]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const displayHost = (data.websiteDisplay || resolvedUrl).replace(/^https?:\/\//, '');
-  const subtitleParts = [
-    data.titleKr || data.title,
-    data.organizationKr || data.organization,
-  ].filter(Boolean);
+  const primaryName = (data.name || data.nameKr || t.common.cardFallback).trim();
+  const primaryTitle = (data.titleKr || data.title || '').trim();
+  const primaryOrg = (data.organizationKr || data.organization || '').trim();
+  const displayHost = (data.websiteDisplay || resolvedUrl)
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/$/, '');
+  const subtitleParts = [primaryTitle, primaryOrg].filter(Boolean);
 
   const handleCopyLink = async () => {
     try {
@@ -94,22 +182,21 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const handleDownloadVCard = () => {
     downloadVCard(data);
-    onShowToast?.(t.cardActions.vcardDownloadedToast(data.name || data.nameKr || t.common.cardFallback));
+    onShowToast?.(t.cardActions.vcardDownloadedToast(primaryName));
   };
 
   const handleNativeShare = async () => {
-    const summary = [data.organizationKr || data.organization, data.titleKr || data.title, data.name]
-      .filter(Boolean)
-      .join(' ');
+    const summary = [primaryOrg, primaryTitle, primaryName].filter(Boolean).join(' ');
     await shareOrCopyLink({
-      title: `${data.name} — ${data.organization}`,
+      title: primaryOrg ? `${primaryName} — ${primaryOrg}` : primaryName,
       text: t.modals.shareCardIntroText(summary),
       url: resolvedUrl,
       onCopied: () => {
-        setCopied(true);
+        setSharedCopied(true);
         onShowToast?.(t.cardActions.linkCopiedToast);
-        setTimeout(() => setCopied(false), 2000);
+        setTimeout(() => setSharedCopied(false), 2000);
       },
+      onCopyError: () => onShowToast?.(t.cardActions.linkCopyFailedToast),
     });
   };
 
@@ -117,7 +204,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     if (!qrDataUrl) return;
     const a = document.createElement('a');
     a.href = qrDataUrl;
-    a.download = `QR_${data.name}.png`;
+    a.download = `QR_${primaryName}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -140,6 +227,159 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       setIsSavingWallpaper(false);
     }
   };
+
+  // Vault Contact Share Modal: Identical fullscreen pass layout to QuickQrPassModal
+  // (Print, Lockscreen Wallpaper, and HTML Export intentionally omitted for third-party cards)
+  if (!isMyCard) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.modals.shareAria}
+        className="fixed inset-0 z-50 bg-[var(--app-bg)] text-[var(--app-text)] flex flex-col justify-between overflow-y-auto pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] animate-in fade-in duration-150"
+      >
+        {/* Top Pass Header */}
+        <div className="w-full max-w-md mx-auto px-5 pt-3 pb-1 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {isWakeLockActive && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] text-emerald-700 dark:text-emerald-300 font-medium whitespace-nowrap">
+                <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                <span>{t.modals.quickQrWakeLock}</span>
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            title={t.common.close}
+            aria-label={t.common.close}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Main High-Contrast Pass Body */}
+        <div className="w-full max-w-md mx-auto px-5 py-2 pb-6 flex-1 flex flex-col items-center justify-center gap-3.5 sm:gap-4">
+          {/* Minimal Border-Bottom QR Type Switcher */}
+          <div
+            role="tablist"
+            aria-label={t.modals.qrTypeAria}
+            className="w-full max-w-[290px] flex items-center justify-center gap-6 border-b border-[var(--app-border)]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={qrType === 'url'}
+              onClick={() => setQrType('url')}
+              className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
+                qrType === 'url'
+                  ? 'text-[var(--app-text)] font-semibold'
+                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+              }`}
+            >
+              {t.modals.webLinkQr}
+              {qrType === 'url' && (
+                <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[var(--app-accent)]" />
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={qrType === 'vcard'}
+              onClick={() => setQrType('vcard')}
+              className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
+                qrType === 'vcard'
+                  ? 'text-[var(--app-text)] font-semibold'
+                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+              }`}
+            >
+              {t.modals.vcardQr}
+              {qrType === 'vcard' && (
+                <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[var(--app-accent)]" />
+              )}
+            </button>
+          </div>
+
+          {/* High-Contrast Scannable QR Plate */}
+          <div className="w-full max-w-[290px] aspect-square bg-white rounded-xl p-4 shadow-[var(--app-shadow)] ring-1 ring-black/5 flex items-center justify-center">
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt={`${primaryName} QR`}
+                className="w-full h-full object-contain select-none"
+              />
+            ) : (
+              <div className="text-xs font-medium text-neutral-500">{t.modals.qrGenerating}</div>
+            )}
+          </div>
+
+          <p className="text-xs text-[var(--app-text-muted)] font-mono truncate max-w-full px-2">
+            {qrType === 'url' ? displayHost : data.phone || data.email || displayHost}
+          </p>
+
+          {/* Centered Icon-Only Toolbar */}
+          <div
+            role="toolbar"
+            aria-label={t.modals.shareToolbarAria}
+            className="w-full flex items-center justify-center gap-1.5 sm:gap-2.5 pt-1"
+          >
+            <button
+              type="button"
+              onClick={handleDownloadVCard}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.vault.kebabSaveVcf}
+              aria-label={t.vault.kebabSaveVcf}
+            >
+              <UserPlus className="w-4 h-4 stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNativeShare}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={sharedCopied ? t.common.copied : t.modals.shareShort}
+              aria-label={sharedCopied ? t.common.copied : t.modals.shareShort}
+            >
+              {sharedCopied ? (
+                <Check className="w-4 h-4 stroke-[2] text-emerald-500" />
+              ) : (
+                <Share2 className="w-4 h-4 stroke-[1.75]" />
+              )}
+            </button>
+
+            <span className="border-r border-[var(--app-border)] h-3.5 mx-0.5 self-center" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={copied ? t.common.copied : t.cardActions.copyLink}
+              aria-label={copied ? t.common.copied : t.cardActions.copyLink}
+            >
+              {copied ? (
+                <Check className="w-4 h-4 stroke-[2] text-emerald-500" />
+              ) : (
+                <Copy className="w-4 h-4 stroke-[1.75]" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadQr}
+              disabled={!qrDataUrl}
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={isEn ? 'Save QR Image' : 'QR 이미지 저장'}
+              aria-label={isEn ? 'Save QR Image' : 'QR 이미지 저장'}
+            >
+              <Download className="w-4 h-4 stroke-[1.75]" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -263,199 +503,55 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           )}
         </div>
 
-        {/* 4. Preserved !isMyCard tools vs Restrained borderless tools for isMyCard */}
-        {isMyCard ? (
-          <div className="w-full pt-4 mt-5 border-t border-[var(--app-border)] flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-            {onOpenPrint && (
-              <button
-                type="button"
-                onClick={onOpenPrint}
-                className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <Printer className="w-3.5 h-3.5 stroke-[1.75]" />
-                <span>{t.modals.printPdf}</span>
-              </button>
-            )}
-
-            {onOpenEmailSignature && (
-              <button
-                type="button"
-                onClick={onOpenEmailSignature}
-                className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <Mail className="w-3.5 h-3.5 stroke-[1.75]" />
-                <span>{t.modals.emailSignature}</span>
-              </button>
-            )}
-
+        {/* 4. Restrained borderless tools for isMyCard */}
+        <div className="w-full pt-4 mt-5 border-t border-[var(--app-border)] flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          {onOpenPrint && (
             <button
               type="button"
-              onClick={handleSaveWallpaper}
-              disabled={isSavingWallpaper}
-              className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-            >
-              <Wallpaper className="w-3.5 h-3.5 stroke-[1.75]" />
-              <span>{isSavingWallpaper ? t.modals.generatingWallpaper : t.modals.saveWallpaper}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenExport) {
-                  onOpenExport();
-                } else {
-                  handleDownloadQr();
-                }
-              }}
+              onClick={onOpenPrint}
               className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <FileCode2 className="w-3.5 h-3.5 stroke-[1.75]" />
-              <span>{t.modals.htmlExport}</span>
+              <Printer className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>{t.modals.printPdf}</span>
             </button>
-          </div>
-        ) : (
-          <>
-            {/* Preserved !isMyCard URL Copy Bar */}
-            <div className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2 mt-4 rounded-xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)]">
-              <span className="font-mono text-xs text-[var(--app-text)] truncate select-all min-w-0">
-                {displayHost}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="shrink-0 min-h-[34px] px-3 py-1.5 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-medium text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                title={t.cardActions.copyLink}
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t.common.copied}</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 shrink-0" />
-                    <span>{t.common.copy}</span>
-                  </>
-                )}
-              </button>
-            </div>
+          )}
 
-            {/* Preserved Lockscreen QR Wallpaper Action for !isMyCard */}
-            <div className="w-full mt-3 p-2.5 rounded-xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={handleSaveWallpaper}
-                disabled={isSavingWallpaper}
-                className="flex-1 min-h-[38px] px-3 py-2 rounded-lg bg-[var(--app-surface)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
-              >
-                <Wallpaper className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
-                <span>{isSavingWallpaper ? t.modals.generatingWallpaper : t.modals.saveWallpaperFull}</span>
-              </button>
-
-              <div
-                role="group"
-                aria-label={t.modals.wallpaperThemeAria}
-                className="flex items-center p-0.5 rounded-lg bg-[var(--app-bg)] border border-[var(--app-border)] shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => setWallpaperTheme('dark')}
-                  title={t.modals.darkWallpaper}
-                  aria-label={t.modals.darkWallpaper}
-                  aria-pressed={wallpaperTheme === 'dark'}
-                  className={`p-1.5 rounded-md cursor-pointer transition-colors ${
-                    wallpaperTheme === 'dark'
-                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)]'
-                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
-                  }`}
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWallpaperTheme('light')}
-                  title={t.modals.lightWallpaper}
-                  aria-label={t.modals.lightWallpaper}
-                  aria-pressed={wallpaperTheme === 'light'}
-                  className={`p-1.5 rounded-md cursor-pointer transition-colors ${
-                    wallpaperTheme === 'light'
-                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)]'
-                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
-                  }`}
-                >
-                  <Sun className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {onOpenEmailSignature && (
-              <button
-                type="button"
-                onClick={onOpenEmailSignature}
-                className="w-full mt-2 px-3.5 py-2.5 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <Mail className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{t.modals.emailSigBanner}</span>
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" />
-              </button>
-            )}
-
-            {/* Preserved Bottom Toolbar for !isMyCard */}
-            <div
-              role="toolbar"
-              aria-label={t.modals.shareToolbarAria}
-              className="w-full pt-4 mt-4 border-t border-[var(--app-border)] grid grid-cols-4 gap-1"
+          {onOpenEmailSignature && (
+            <button
+              type="button"
+              onClick={onOpenEmailSignature}
+              className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
-              <button
-                type="button"
-                onClick={handleDownloadVCard}
-                className="min-h-[54px] py-2 px-1 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                aria-label={t.modals.saveContactShort}
-              >
-                <UserPlus className="w-4 h-4 stroke-[1.75] shrink-0" />
-                <span className="text-[11px] font-medium whitespace-nowrap">{t.modals.saveContactShort}</span>
-              </button>
+              <Mail className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>{t.modals.emailSignature}</span>
+            </button>
+          )}
 
-              <button
-                type="button"
-                onClick={handleNativeShare}
-                className="min-h-[54px] py-2 px-1 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                aria-label={t.modals.shareShort}
-              >
-                <Share2 className="w-4 h-4 stroke-[1.75] shrink-0" />
-                <span className="text-[11px] font-medium whitespace-nowrap">{t.modals.shareShort}</span>
-              </button>
+          <button
+            type="button"
+            onClick={handleSaveWallpaper}
+            disabled={isSavingWallpaper}
+            className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+          >
+            <Wallpaper className="w-3.5 h-3.5 stroke-[1.75]" />
+            <span>{isSavingWallpaper ? t.modals.generatingWallpaper : t.modals.saveWallpaper}</span>
+          </button>
 
-              <button
-                type="button"
-                onClick={() => onOpenPrint?.()}
-                className="min-h-[54px] py-2 px-1 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                aria-label={t.modals.printTitle}
-              >
-                <Printer className="w-4 h-4 stroke-[1.75] shrink-0" />
-                <span className="text-[11px] font-medium whitespace-nowrap">{t.modals.printPdf}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenExport) {
-                    onOpenExport();
-                  } else {
-                    handleDownloadQr();
-                  }
-                }}
-                className="min-h-[54px] py-2 px-1 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] flex flex-col items-center justify-center gap-1.5 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                aria-label={isEn ? 'Open standalone HTML export' : '독립 HTML 파일 배포 설정 열기'}
-              >
-                <FileCode2 className="w-4 h-4 stroke-[1.75] shrink-0" />
-                <span className="text-[11px] font-medium whitespace-nowrap">{t.modals.htmlExport}</span>
-              </button>
-            </div>
-          </>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenExport) {
+                onOpenExport();
+              } else {
+                handleDownloadQr();
+              }
+            }}
+            className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <FileCode2 className="w-3.5 h-3.5 stroke-[1.75]" />
+            <span>{t.modals.htmlExport}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

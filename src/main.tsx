@@ -2,24 +2,6 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
-function waitForAppStylesheet(): Promise<void> {
-  if (typeof document === 'undefined') return Promise.resolve();
-  const link = document.querySelector<HTMLLinkElement>('link[data-app-css]');
-  if (!link || link.media === 'all' || link.sheet) {
-    if (link && link.media !== 'all') link.media = 'all';
-    return Promise.resolve();
-  }
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      if (link.media !== 'all') link.media = 'all';
-      resolve();
-    };
-    link.addEventListener('load', done, { once: true });
-    link.addEventListener('error', () => resolve(), { once: true });
-    window.setTimeout(done, 1500);
-  });
-}
-
 function scheduleServiceWorkerRegistration(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const register = () => {
@@ -48,7 +30,5 @@ function scheduleServiceWorkerRegistration(): void {
   }
 }
 
-waitForAppStylesheet().then(() => {
-  createRoot(document.getElementById('root')!).render(<App />);
-  scheduleServiceWorkerRegistration();
-});
+createRoot(document.getElementById('root')!).render(<App />);
+scheduleServiceWorkerRegistration();

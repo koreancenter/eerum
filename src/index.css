@@ -8,9 +8,9 @@
   --app-surface: #FFFFFF;
   --app-surface-subtle: #F3EFE8;
   --app-text: #1C1B18;
-  --app-text-muted: #6E6A63;
+  --app-text-muted: #5E5A54;
   --app-border: rgba(28, 27, 24, 0.10);
-  --app-accent: #D95D39;
+  --app-accent: #C24826;
   --app-accent-fg: #FFFFFF;
   --app-highlight: #F2E2CE;
   --app-highlight-fg: #1C1B18;
@@ -29,7 +29,7 @@
   --app-text: #18181B;
   --app-text-muted: #52525B;
   --app-border: rgba(24, 24, 27, 0.10);
-  --app-accent: #E63946;
+  --app-accent: #CA2433;
   --app-accent-fg: #FFFFFF;
   --app-highlight: #FFB703;
   --app-highlight-fg: #18181B;
@@ -210,12 +210,30 @@
   height: 0 !important;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .card-interactive-hover:hover {
+    transform: scale(1.012);
+  }
+}
+
 /* ===================================================
    SMARTPHONE LANDSCAPE OPTIMIZATION (< 520px height)
    =================================================== */
 @media (orientation: landscape) and (max-height: 520px) {
   /* Compress excessive header/footer vertical padding */
   .mobile-landscape-hidden {
+    display: none !important;
+  }
+  .header-landscape-mini {
+    display: inline-flex !important;
+  }
+  .main-app-header:has(.header-landscape-mini) {
+    justify-content: center !important;
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+  }
+  .main-app-header:has(.header-landscape-mini) .header-full-nav,
+  .main-app-header:has(.header-landscape-mini) .header-brand-mark {
     display: none !important;
   }
 }
