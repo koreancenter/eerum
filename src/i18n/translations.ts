@@ -160,6 +160,7 @@ export interface TranslationDictionary {
     addNewCardShort: string;
     prevCard: string;
     nextCard: string;
+    carouselNavAria: string;
     gridMode: string;
     carouselMode: string;
   };
@@ -592,6 +593,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       addNewCardShort: '새 명함 추가',
       prevCard: '이전 명함',
       nextCard: '다음 명함',
+      carouselNavAria: '명함 탐색',
       gridMode: '목록 그리드 보기',
       carouselMode: '3D 캐러셀 보기',
     },
@@ -1058,6 +1060,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       addNewCardShort: 'New Card',
       prevCard: 'Previous Card',
       nextCard: 'Next Card',
+      carouselNavAria: 'Card navigation',
       gridMode: 'Grid View',
       carouselMode: '3D Carousel',
     },

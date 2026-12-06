@@ -482,7 +482,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
         onPointerUp={(e) => finishContainerGesture(e, false)}
         onPointerCancel={(e) => finishContainerGesture(e, true)}
       >
-        {/* Left Arrow (Visible on Mobile & Desktop) */}
+        {/* Left Arrow (Desktop/Tablet md+ only so it never overlaps card on mobile) */}
         {currentIndex > 0 && (
           <button
             type="button"
@@ -490,7 +490,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
               e.stopPropagation();
               goToSlide(currentIndex - 1);
             }}
-            className="flex min-w-[44px] min-h-[44px] items-center justify-center absolute left-1 sm:left-2 md:left-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="hidden md:flex min-w-[44px] min-h-[44px] items-center justify-center absolute md:left-4 lg:left-8 z-30 p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={t.cardActions.prevCard}
             aria-label={t.cardActions.prevCard}
           >
@@ -498,7 +498,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
           </button>
         )}
 
-        {/* Right Arrow (Visible on Mobile & Desktop) */}
+        {/* Right Arrow (Desktop/Tablet md+ only so it never overlaps card on mobile) */}
         {currentIndex < totalSlides - 1 && (
           <button
             type="button"
@@ -506,7 +506,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
               e.stopPropagation();
               goToSlide(currentIndex + 1);
             }}
-            className="flex min-w-[44px] min-h-[44px] items-center justify-center absolute right-1 sm:right-2 md:right-6 z-30 p-2 sm:p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="hidden md:flex min-w-[44px] min-h-[44px] items-center justify-center absolute md:right-4 lg:right-8 z-30 p-2.5 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={t.cardActions.nextCard}
             aria-label={t.cardActions.nextCard}
           >
@@ -625,9 +625,52 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
         </div>
       </div>
 
+      {/* Mobile Carousel Pager (Positioned below card so arrows never obscure card content) */}
+      {totalSlides > 1 && (
+        <nav
+          aria-label={t.cardActions.carouselNavAria}
+          className="flex md:hidden items-center justify-center gap-4 mt-3 px-4 w-full"
+        >
+          <button
+            type="button"
+            disabled={currentIndex <= 0}
+            onClick={() => goToSlide(currentIndex - 1)}
+            className="w-11 h-11 rounded-full flex items-center justify-center bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] active:scale-95 transition-all cursor-pointer shadow-sm disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            title={t.cardActions.prevCard}
+            aria-label={t.cardActions.prevCard}
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div
+            className="flex items-center justify-center min-w-[64px]"
+            aria-live="polite"
+          >
+            <span className="text-xs font-mono tabular-nums tracking-[0.14em] text-[var(--app-text-muted)] select-none">
+              {currentIndex + 1} / {totalSlides}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={currentIndex >= totalSlides - 1}
+            onClick={() => goToSlide(currentIndex + 1)}
+            className="w-11 h-11 rounded-full flex items-center justify-center bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] active:scale-95 transition-all cursor-pointer shadow-sm disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            title={t.cardActions.nextCard}
+            aria-label={t.cardActions.nextCard}
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </nav>
+      )}
+
       {/* 2. Action Toolbar */}
       {activeCard && isVaultVariant ? (
-        <div className="w-full mt-2.5 sm:mt-4 px-1 flex justify-center">
+        <div
+          className={`w-full ${
+            totalSlides > 1 ? 'mt-2 md:mt-4' : 'mt-2.5 sm:mt-4'
+          } px-1 flex justify-center`}
+        >
           <ActionButtons
             data={activeCard.data}
             isOwner={true}
@@ -651,7 +694,9 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
         <div
           role="toolbar"
           aria-label={t.cardActions.myCardToolbarAria}
-          className="w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-4 px-2"
+          className={`w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 ${
+            totalSlides > 1 ? 'mt-2 md:mt-4' : 'mt-4'
+          } px-2`}
         >
           <button
             type="button"

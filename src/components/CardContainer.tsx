@@ -469,7 +469,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               e.stopPropagation();
               triggerPrevCard();
             }}
-            className="hidden sm:flex absolute -left-11 md:-left-13 z-30 p-2 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="hidden md:flex absolute -left-11 md:-left-13 z-30 p-2 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={isEn ? 'Previous card' : '이전 명함 보기'}
             aria-label={isEn ? 'Previous card' : '이전 명함'}
           >
@@ -484,7 +484,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               e.stopPropagation();
               triggerNextCard();
             }}
-            className="hidden sm:flex absolute -right-11 md:-right-13 z-30 p-2 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
+            className="hidden md:flex absolute -right-11 md:-right-13 z-30 p-2 rounded-full bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] backdrop-blur-md active:scale-90 cursor-pointer shadow-[var(--app-shadow)] transition-colors"
             title={isEn ? 'Next card' : '다음 명함 보기'}
             aria-label={isEn ? 'Next card' : '다음 명함'}
           >
