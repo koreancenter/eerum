@@ -19,12 +19,14 @@ import {
 import { DEFAULT_VAULT_CATEGORIES } from './utils/categories';
 import { useModalState } from './hooks/useModalState';
 import { usePWAInstall } from './hooks/usePWAInstall';
+import { useMobileBackNavigation } from './hooks/useMobileBackNavigation';
 import { useCardVault, type ActiveTab } from './hooks/useCardVault';
 import { usePublicCardRoute } from './hooks/usePublicCardRoute';
 import { useLocale } from './hooks/useLocale';
 import { toBackupPayloadFromP2P, type P2PVaultTransferPayload } from './utils/p2pSync';
 import { AppHeader } from './components/AppHeader';
 import { AppModals } from './components/AppModals';
+import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { LockedAccountView } from './components/LockedAccountView';
 import { applyAppTheme, loadStoredAppTheme } from './constants/appThemes';
 import { ACCOUNT_CHANGED_EVENT } from './utils/localAccount';
@@ -683,6 +685,190 @@ export default function App() {
       onCopyError: () => showToast(t.cardActions.linkCopyFailedToast),
     });
   };
+
+  const handleMobileBackStep = useCallback((): boolean => {
+    if (isPWAInstallOpen) {
+      setIsPWAInstallOpen(false);
+      return true;
+    }
+
+    if (vault.cardPendingDelete) {
+      vault.setCardPendingDelete(null);
+      return true;
+    }
+
+    const isLockScreenActive =
+      vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount);
+
+    if (!isLockScreenActive) {
+      if (modals.isSettingsOpen) {
+        modals.closeSettings();
+        return true;
+      }
+      if (modals.isPinConfigOpen) {
+        modals.closePinConfig();
+        return true;
+      }
+      if (modals.isBiometricsOpen) {
+        modals.closeBiometrics();
+        return true;
+      }
+      if (modals.isLazyPinOpen) {
+        modals.closeLazyPin();
+        return true;
+      }
+      if (modals.isCreateAccountOpen) {
+        modals.closeCreateAccount();
+        return true;
+      }
+      if (modals.isResetOpen) {
+        modals.closeReset();
+        return true;
+      }
+      if (modals.isLegalOpen) {
+        modals.closeLegal();
+        return true;
+      }
+      if (modals.isAboutOpen) {
+        modals.closeAbout();
+        return true;
+      }
+      if (modals.isBackupOpen) {
+        modals.closeBackup();
+        return true;
+      }
+      if (modals.isSyncOpen) {
+        modals.closeSync();
+        return true;
+      }
+      if (modals.p2pReceiveRoomId) {
+        modals.closeP2PReceive();
+        return true;
+      }
+      if (modals.isImportContactsOpen) {
+        modals.closeImportContacts();
+        return true;
+      }
+      if (modals.isScanOpen) {
+        modals.closeScan();
+        return true;
+      }
+      if (modals.isEditorOpen) {
+        modals.closeEditor();
+        return true;
+      }
+      if (modals.isQrOpen) {
+        modals.closeQr();
+        return true;
+      }
+      if (modals.isPrintOpen) {
+        modals.closePrint();
+        return true;
+      }
+      if (modals.isExportOpen) {
+        modals.closeExport();
+        return true;
+      }
+      if (modals.isEmailSignatureOpen) {
+        modals.closeEmailSignature();
+        return true;
+      }
+      if (modals.isQuickQrOpen) {
+        modals.closeQuickQr();
+        return true;
+      }
+      if (modals.isNfcOpen) {
+        modals.closeNfc();
+        return true;
+      }
+      if (modals.isShareOpen) {
+        modals.closeShare();
+        return true;
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      const subOverlayEvent = new CustomEvent('eerum:close-top-suboverlay', {
+        cancelable: true,
+      });
+      window.dispatchEvent(subOverlayEvent);
+      if (subOverlayEvent.defaultPrevented) {
+        return true;
+      }
+    }
+
+    if (isMemoOpen) {
+      setIsMemoOpen(false);
+      return true;
+    }
+
+    if (isSamplePreview && activeTab === 'vault' && selectedSampleVaultCardId) {
+      setIsFlipped(false);
+      setSelectedSampleVaultCardId(null);
+      return true;
+    }
+
+    if (!isSamplePreview && activeTab === 'vault' && vault.selectedVaultCardId) {
+      setIsFlipped(false);
+      vault.setSelectedVaultCardId(null);
+      return true;
+    }
+
+    if (isFlipped) {
+      setIsFlipped(false);
+      return true;
+    }
+
+    if (activeTab === 'vault' && (isSamplePreview || Boolean(vault.activeAccount))) {
+      cleanPublicUrlToRoot();
+      setIsFlipped(false);
+      setIsMemoOpen(false);
+      setSelectedSampleVaultCardId(null);
+      vault.setSelectedVaultCardId(null);
+      setActiveTab('my-card');
+      return true;
+    }
+
+    if (isSamplePreview) {
+      setIsSamplePreview(false);
+      setSampleMyCards([]);
+      setSampleVaultCards([]);
+      setSampleDraftedIds([]);
+      setSelectedSampleMyCardId('');
+      setSelectedSampleVaultCardId(null);
+      setSampleModalCardId(null);
+      setIsFlipped(false);
+      setIsMemoOpen(false);
+      setActiveTab('my-card');
+      return true;
+    }
+
+    if (isPublicExternalView && !isUnauthenticatedExternalVisitor) {
+      cleanPublicUrlToRoot();
+      return true;
+    }
+
+    return false;
+  }, [
+    isPWAInstallOpen,
+    vault,
+    modals,
+    isMemoOpen,
+    isSamplePreview,
+    activeTab,
+    selectedSampleVaultCardId,
+    isFlipped,
+    isPublicExternalView,
+    isUnauthenticatedExternalVisitor,
+    cleanPublicUrlToRoot,
+  ]);
+
+  const { isExitConfirmOpen, handleStayInApp, handleConfirmExit } = useMobileBackNavigation({
+    isStandalonePwa: pwa.isInstalled,
+    onBackStep: handleMobileBackStep,
+    onShowToast: showToast,
+    browserCloseHint: t.exitModal.browserCloseHint,
+  });
 
   // Keyboard shortcut: Space to flip card in active single-card views
   useEffect(() => {
@@ -1425,20 +1611,6 @@ export default function App() {
               >
                 {t.footer.business}
               </button>
-              {!pwa.isInstalled && !isPublicExternalView && (
-                <>
-                  <span aria-hidden="true" className="opacity-40 select-none">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleClickPwaInstall}
-                    className="px-2 py-1 rounded-md text-[var(--app-text)] font-medium hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.footer.installPwa}
-                  </button>
-                </>
-              )}
             </nav>
           </div>
         </footer>
@@ -1578,6 +1750,13 @@ export default function App() {
             />
           </Suspense>
         )}
+
+        {/* Mobile Back-Button Exit Confirmation Dialog */}
+        <ExitConfirmModal
+          isOpen={isExitConfirmOpen}
+          onStay={handleStayInApp}
+          onConfirmExit={handleConfirmExit}
+        />
       </div>
 
       {/* PRINT-ONLY VECTOR CONTAINER (Triggered on window.print()) */}

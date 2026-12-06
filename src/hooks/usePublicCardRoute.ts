@@ -116,9 +116,17 @@ export function usePublicCardRoute({
     }
   }, []);
 
-  // 2. Public URL Route Evaluation (Runs ONLY on initial load & browser Back/Forward, NEVER on cards state mutations)
-  const evaluatePublicRoute = useCallback(() => {
+  const lastEvaluatedUrlRef = useRef<string | null>(null);
+
+  // 2. Public URL Route Evaluation (Runs ONLY on initial load & actual URL Back/Forward changes, NEVER on cards state mutations)
+  const evaluatePublicRoute = useCallback((isFromPopState = false) => {
     if (typeof window === 'undefined') return;
+
+    const currentUrlKey = `${window.location.pathname}${window.location.search}`;
+    if (isFromPopState && lastEvaluatedUrlRef.current === currentUrlKey) {
+      return;
+    }
+    lastEvaluatedUrlRef.current = currentUrlKey;
 
     try {
       if (!isPublicSlugRoute()) {
@@ -201,9 +209,10 @@ export function usePublicCardRoute({
   }, []);
 
   useEffect(() => {
-    evaluatePublicRoute();
-    window.addEventListener('popstate', evaluatePublicRoute);
-    return () => window.removeEventListener('popstate', evaluatePublicRoute);
+    evaluatePublicRoute(false);
+    const handlePopState = () => evaluatePublicRoute(true);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
   }, [evaluatePublicRoute]);
 
   // Strict visitor classification:

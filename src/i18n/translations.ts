@@ -345,7 +345,6 @@ export interface TranslationDictionary {
     terms: string;
     licenses: string;
     business: string;
-    installPwa: string;
   };
   pwaInstallModal: {
     title: string;
@@ -382,6 +381,13 @@ export interface TranslationDictionary {
     browserMenuOption2: string;
     browserMenuSuffix: string;
     benefits: ReadonlyArray<string>;
+  };
+  exitModal: {
+    title: string;
+    description: string;
+    stayButton: string;
+    exitButton: string;
+    browserCloseHint: string;
   };
   toasts: {
     sampleSaved: string;
@@ -785,7 +791,6 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       terms: '이용약관',
       licenses: '라이선스 · 오픈소스',
       business: '사업자 정보',
-      installPwa: '앱 설치 (PWA)',
     },
     pwaInstallModal: {
       title: '이룸(eerum) 앱 설치',
@@ -829,6 +834,13 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
         '단독 앱 창 및 독립형 환경 지원',
         '온디바이스 암호화 보관소 연동',
       ],
+    },
+    exitModal: {
+      title: '앱을 종료하시겠어요?',
+      description: '현재 작업 중인 명함과 보관함 정보는 기기에 안전하게 저장되어 있습니다.',
+      stayButton: '계속 사용하기',
+      exitButton: '앱 종료',
+      browserCloseHint: '브라우저 탭 보안 정책으로 자동 종료가 제한됩니다. 탭을 닫아 주세요.',
     },
     toasts: {
       sampleSaved: '체험 모드에 임시 저장되었습니다. 영구 보관하려면 로컬 계정을 만들어 주세요.',
@@ -1244,7 +1256,6 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       terms: 'Terms of Service',
       licenses: 'Licenses · Open Source',
       business: 'Business Info',
-      installPwa: 'Install App (PWA)',
     },
     pwaInstallModal: {
       title: 'Install eerum App',
@@ -1287,6 +1298,13 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
         'Standalone app window experience',
         'Integrated on-device encrypted vault',
       ],
+    },
+    exitModal: {
+      title: 'Exit eerum?',
+      description: 'All your cards and vault data remain safely saved on this device.',
+      stayButton: 'Stay',
+      exitButton: 'Exit App',
+      browserCloseHint: 'Browser tab security prevents auto-closing. Please close this tab manually.',
     },
     toasts: {
       sampleSaved: 'Saved temporarily in Sample Mode. Create a local account to keep it permanently.',
