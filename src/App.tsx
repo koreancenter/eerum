@@ -271,61 +271,6 @@ export default function App() {
     modals.openEditor(template, true);
   }, [sampleMyCards.length, activeSampleMyCard?.theme, modals.openEditor]);
 
-  const handleOpenSampleCreateVaultCard = useCallback(() => {
-    const template: StoredCard = {
-      id: `sample-vault-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      isMyCard: false,
-      isDefault: false,
-      theme: 'pure_white',
-      layout_type: 'editorial_minimal',
-      card_features: {
-        show_en_name: true,
-        show_sub_org: true,
-        show_address: true,
-        monogram_text: '',
-      },
-      category: 'VIP 파트너',
-      createdAt: new Date().toISOString().split('T')[0],
-      notes: '',
-      data: {
-        organization: '',
-        organizationKr: '',
-        subOrg: '',
-        name: '',
-        nameEn: '',
-        nameKr: '',
-        title: '',
-        titleKr: '',
-        phone: '',
-        phoneRaw: '',
-        whatsappUrl: '',
-        email: '',
-        website: '',
-        websiteDisplay: '',
-        addressLines: [],
-        addressKr: '',
-        address_en: '',
-        addressEn: '',
-        details: {
-          en_name: '',
-          sub_org: '',
-          address: '',
-          address_en: '',
-          slogan: '',
-          show_address: true,
-          show_en_name: true,
-        },
-        googleMapsUrl: '',
-        naverMapsUrl: '',
-        backTitle: '',
-        backSubtitle: '',
-        backTagline: '',
-        backHqAddress: '',
-      },
-    };
-    modals.openEditor(template, true);
-  }, [modals.openEditor]);
-
   const handleSaveSampleCard = useCallback(
     (savedCard: StoredCard) => {
       if (savedCard.isMyCard) {
@@ -960,7 +905,7 @@ export default function App() {
                             modals.openShare();
                           }}
                           onOpenEdit={(cardToEdit) => {
-                            modals.openEditor(cardToEdit, false);
+                            modals.openScan(cardToEdit);
                           }}
                           getCardUrl={getCardShareUrl}
                           onShowToast={showToast}
@@ -984,15 +929,15 @@ export default function App() {
                         setSelectedSampleVaultCardId(selected.id);
                       }}
                       onEditCard={(cardToEdit) => {
-                        modals.openEditor(cardToEdit, false);
+                        modals.openScan(cardToEdit);
                       }}
                       onDeleteCard={handleDeleteSampleCard}
                       onExportCard={(cardToExport) => {
                         setSampleModalCardId(cardToExport.id);
                         modals.openExport();
                       }}
-                      onOpenScan={modals.openScan}
-                      onOpenEditor={handleOpenSampleCreateVaultCard}
+                      onOpenScan={() => modals.openScan()}
+                      onOpenEditor={() => modals.openScan()}
                       onOpenImportContacts={modals.openImportContacts}
                       onShowToast={showToast}
                     />
@@ -1146,7 +1091,7 @@ export default function App() {
                         }}
                         onOpenEdit={(cardToEdit) => {
                           vault.requireUnlock(() => {
-                            modals.openEditor(cardToEdit, false);
+                            modals.openScan(cardToEdit);
                           });
                         }}
                         getCardUrl={getCardShareUrl}
@@ -1198,7 +1143,7 @@ export default function App() {
                   }}
                   onEditCard={(cardToEdit) => {
                     vault.requireUnlock(() => {
-                      modals.openEditor(cardToEdit, false);
+                      modals.openScan(cardToEdit);
                     });
                   }}
                   onDeleteCard={(id) => {
@@ -1228,7 +1173,11 @@ export default function App() {
                     });
                   }}
                   onOpenSync={modals.openSync}
-                  onOpenEditor={vault.handleOpenCreateVaultCardModal}
+                  onOpenEditor={() => {
+                    vault.requireUnlock(() => {
+                      modals.openScan();
+                    });
+                  }}
                   onRenameCategory={(oldName, newName) => {
                     vault.requireUnlock(() => {
                       vault.handleRenameCategory(oldName, newName);

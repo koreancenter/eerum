@@ -16,6 +16,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  SlidersHorizontal,
+  Trash2,
 } from 'lucide-react';
 import { BusinessCardFront } from './BusinessCardFront';
 import { cropAndCompressCardImage } from '../utils/imageProcess';
@@ -42,8 +44,13 @@ export interface PhotoArchiveModalProps {
   isOpen: boolean;
   onClose: () => void;
   card?: StoredCard | null;
+  editingCard?: StoredCard | null;
   onSaveCard?: (newCard: StoredCard) => void;
+  onDeleteCard?: (cardId: string) => void;
+  onOpenAdvancedEditor?: (card: StoredCard) => void;
   existingCards?: StoredCard[];
+  categories?: string[];
+  isSampleMode?: boolean;
   onImportCards?: (cards: StoredCard[]) => void;
   showToast?: (msg: string) => void;
   onOpenImportContacts?: () => void;
@@ -56,8 +63,13 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   isOpen,
   onClose,
   card,
+  editingCard,
   onSaveCard,
+  onDeleteCard,
+  onOpenAdvancedEditor,
   existingCards,
+  categories: categoriesProp,
+  isSampleMode = false,
   onImportCards,
   showToast,
   onOpenImportContacts,
@@ -65,6 +77,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const { isEn, t } = useLocale();
   // If card is provided and onSaveCard is not, we are in Viewer mode
   const isViewerMode = Boolean(card && !onSaveCard);
+  const isEditMode = Boolean(editingCard && onSaveCard);
 
   // Viewer State
   const [viewTab, setViewTab] = useState<'photo' | 'digital' | 'compare'>('photo');
@@ -82,11 +95,17 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const [nameEn, setNameEn] = useState('');
   const [phone, setPhone] = useState('');
   const [companyAndNote, setCompanyAndNote] = useState('');
+  const [organizationEn, setOrganizationEn] = useState('');
   const [jobTitle, setJobTitle] = useState('');
+  const [titleEn, setTitleEn] = useState('');
   const [email, setEmail] = useState('');
   const [website, setWebsite] = useState('');
   const [address, setAddress] = useState('');
+  const [addressEn, setAddressEn] = useState('');
+  const [metAt, setMetAt] = useState('');
+  const [metLocation, setMetLocation] = useState('');
   const [extraMemo, setExtraMemo] = useState('');
+  const [showSecondaryFields, setShowSecondaryFields] = useState(false);
   const [category, setCategory] = useState<string>('VIP 파트너');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -107,7 +126,9 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const [linkError, setLinkError] = useState<string | null>(null);
   const [isResolvingLink, setIsResolvingLink] = useState(false);
 
-  const [categories, setCategories] = useState<string[]>(() => loadVaultCategories());
+  const [categories, setCategories] = useState<string[]>(() =>
+    categoriesProp && categoriesProp.length > 0 ? categoriesProp : loadVaultCategories(existingCards)
+  );
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   const [newCategoryInput, setNewCategoryInput] = useState('');
   const [categoryError, setCategoryError] = useState<string | null>(null);
@@ -119,19 +140,145 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
 
   useEffect(() => {
     const sync = () => {
-      const next = loadVaultCategories();
-      setCategories(next);
-      setCategory((prev) => (next.includes(prev) ? prev : next[0] || '기타'));
+      const base =
+        categoriesProp && categoriesProp.length > 0
+          ? [...categoriesProp]
+          : loadVaultCategories(existingCards);
+      const editCat = editingCard?.category?.trim();
+      if (editCat && !base.includes(editCat)) {
+        base.push(editCat);
+      }
+      setCategories(base);
+      if (!editingCard) {
+        setCategory((prev) => (base.includes(prev) ? prev : base[0] || '기타'));
+      }
     };
     if (isOpen) {
       sync();
     }
     window.addEventListener(CATEGORIES_UPDATED_EVENT, sync);
     return () => window.removeEventListener(CATEGORIES_UPDATED_EVENT, sync);
-  }, [isOpen]);
+  }, [isOpen, categoriesProp, existingCards, editingCard]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    setIsExtractingOcr(false);
+    setOcrProgress(0);
+    setOcrMessage('');
+    setOcrError('');
+    setRawOcrText('');
+    setShowRawOcrText(false);
+    setPendingOcrParsed(null);
+    setOcrConflicts([]);
+    setLinkInput('');
+    setLinkNote('');
+    setResolvedLinkCard(null);
+    setLinkError(null);
+    setIsAddingCategory(false);
+    setNewCategoryInput('');
+    setCategoryError(null);
+    setRegisterMode('photo');
+
+    if (editingCard) {
+      const d = editingCard.data;
+      const resolvedFront =
+        editingCard.front_image_url || editingCard.photo_url || editingCard.scannedImage || null;
+      const resolvedBack =
+        editingCard.back_image_url || editingCard.back_photo_url || editingCard.scannedImageBack || null;
+      const primaryName = (d.name || d.nameKr || '').trim();
+      const secondaryName =
+        [d.nameEn, editingCard.details?.en_name, d.details?.en_name, d.name ? d.nameKr : '']
+          .map((v) => (v || '').trim())
+          .find((v) => v.length > 0 && v.toLowerCase() !== primaryName.toLowerCase()) || '';
+
+      const primaryOrg = (d.organizationKr || d.organization || '').trim();
+      const secondaryOrg =
+        d.organizationKr &&
+        d.organization &&
+        d.organization.trim().toLowerCase() !== d.organizationKr.trim().toLowerCase()
+          ? d.organization.trim()
+          : '';
+
+      const primaryTitle = (d.titleKr || d.title || '').trim();
+      const secondaryTitle =
+        d.titleKr &&
+        d.title &&
+        d.title.trim().toLowerCase() !== d.titleKr.trim().toLowerCase()
+          ? d.title.trim()
+          : '';
+
+      const rawAddressLines = (d.addressLines || []).join(', ').trim();
+      const rawAddressEn = (d.address_en || d.details?.address_en || '').trim();
+      const primaryAddr = (d.addressKr || rawAddressEn || rawAddressLines || '').trim();
+      let secondaryAddr = '';
+      if (d.addressKr) {
+        if (rawAddressEn && rawAddressEn.toLowerCase() !== d.addressKr.trim().toLowerCase()) {
+          secondaryAddr = rawAddressEn;
+        } else if (
+          rawAddressLines &&
+          rawAddressLines.replace(/[,\s]+/g, '').toLowerCase() !==
+            d.addressKr.replace(/[,\s]+/g, '').toLowerCase()
+        ) {
+          secondaryAddr = rawAddressLines;
+        }
+      }
+
+      setFrontPhoto(resolvedFront);
+      setBackPhoto(resolvedBack);
+      setName(primaryName);
+      setNameEn(secondaryName);
+      setPhone(d.phone || '');
+      setCompanyAndNote(primaryOrg);
+      setOrganizationEn(secondaryOrg);
+      setJobTitle(primaryTitle);
+      setTitleEn(secondaryTitle);
+      setEmail(d.email || '');
+      setWebsite(d.website || '');
+      setAddress(primaryAddr);
+      setAddressEn(secondaryAddr);
+      setMetAt(editingCard.metAt || '');
+      setMetLocation(editingCard.metLocation || '');
+      setExtraMemo((editingCard.memo ?? editingCard.notes ?? '').trim());
+      setCategory(editingCard.category || categoriesProp?.[0] || 'VIP 파트너');
+      setShowSecondaryFields(Boolean(secondaryName || secondaryOrg || secondaryTitle || secondaryAddr));
+    } else {
+      setFrontPhoto(null);
+      setBackPhoto(null);
+      setName('');
+      setNameEn('');
+      setPhone('');
+      setCompanyAndNote('');
+      setOrganizationEn('');
+      setJobTitle('');
+      setTitleEn('');
+      setEmail('');
+      setWebsite('');
+      setAddress('');
+      setAddressEn('');
+      setMetAt('');
+      setMetLocation('');
+      setExtraMemo('');
+      setShowSecondaryFields(false);
+    }
+  }, [isOpen, editingCard, categoriesProp]);
 
   const handleQuickAddCategory = () => {
-    const res = addVaultCategory(newCategoryInput);
+    const trimmed = newCategoryInput.trim();
+    if (!trimmed) return;
+    if (isSampleMode) {
+      if (categories.includes(trimmed)) {
+        setCategory(trimmed);
+      } else {
+        setCategories((prev) => [...prev, trimmed]);
+        setCategory(trimmed);
+      }
+      setNewCategoryInput('');
+      setCategoryError(null);
+      setIsAddingCategory(false);
+      return;
+    }
+    const res = addVaultCategory(trimmed);
     if (!res.ok || !res.added) {
       setCategoryError(res.error || (isEn ? 'Unable to add category.' : '카테고리를 추가할 수 없습니다.'));
       return;
@@ -350,11 +497,17 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     setNameEn('');
     setPhone('');
     setCompanyAndNote('');
+    setOrganizationEn('');
     setJobTitle('');
+    setTitleEn('');
     setEmail('');
     setWebsite('');
     setAddress('');
+    setAddressEn('');
+    setMetAt('');
+    setMetLocation('');
     setExtraMemo('');
+    setShowSecondaryFields(false);
     setCategory('VIP 파트너');
     setLinkInput('');
     setLinkNote('');
@@ -660,7 +813,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const handleSave = () => {
     if (isProcessing || processingRef.current || isResolvingLink || !onSaveCard) return;
 
-    if (registerMode === 'link') {
+    if (!isEditMode && registerMode === 'link') {
       if (!resolvedLinkCard) return;
       const vaultCard = sanitizeCardForVault(resolvedLinkCard, {
         category,
@@ -672,22 +825,148 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       return;
     }
 
-    if (!name.trim() || !phone.trim()) return;
+    if (isEditMode) {
+      if (!name.trim()) return;
+    } else if (!name.trim() || !phone.trim()) {
+      return;
+    }
 
     const cleanName = name.trim();
-    const cleanNameEn = nameEn.trim();
-    const cleanOrg = companyAndNote.trim();
-    const cleanTitle = jobTitle.trim();
+    const rawSubName = nameEn.trim();
+    const cleanNameEn =
+      rawSubName && rawSubName.toLowerCase() !== cleanName.toLowerCase() ? rawSubName : '';
+
+    const cleanOrgKr = companyAndNote.trim();
+    const rawOrgEn = organizationEn.trim();
+    const cleanOrgEn =
+      rawOrgEn && rawOrgEn.toLowerCase() !== cleanOrgKr.toLowerCase() ? rawOrgEn : '';
+
+    const cleanTitleKr = jobTitle.trim();
+    const rawTitleEn = titleEn.trim();
+    const cleanTitleEn =
+      rawTitleEn && rawTitleEn.toLowerCase() !== cleanTitleKr.toLowerCase() ? rawTitleEn : '';
+
+    const cleanAddressKr = address.trim();
+    const rawAddressEn = addressEn.trim();
+    const cleanAddressEn =
+      rawAddressEn && rawAddressEn.toLowerCase() !== cleanAddressKr.toLowerCase()
+        ? rawAddressEn
+        : '';
+
     const cleanEmail = email.trim();
-    const cleanWebsite = sanitizeExternalUrl(website) || website.trim();
-    const cleanAddress = address.trim();
+    const cleanWebsite = website.trim() ? sanitizeExternalUrl(website) || website.trim() : '';
     const cleanWebsiteDisplay = cleanWebsite
       ? cleanWebsite.replace(/^https?:\/\//i, '').replace(/\/$/, '')
       : '';
-    const cleanNotes = [extraMemo.trim(), !extraMemo.trim() ? cleanOrg : '']
-      .filter(Boolean)
-      .join(' / ');
+    const cleanNotes = isEditMode
+      ? extraMemo.trim()
+      : [extraMemo.trim(), !extraMemo.trim() ? cleanOrgKr : ''].filter(Boolean).join(' / ');
+    const cleanMetAt = metAt.trim() || undefined;
+    const cleanMetLocation = metLocation.trim() || undefined;
     const rawPhone = phone.replace(/[^0-9+]/g, '');
+
+    if (isEditMode && editingCard) {
+      const hasCustomHtml =
+        editingCard.creation_mode === 'custom_html' ||
+        (editingCard.creation_mode as string) === 'custom' ||
+        Boolean(editingCard.html_front);
+      const isExistingPhotoCard =
+        editingCard.creation_mode === 'photo' || Boolean(editingCard.isPhotoCard);
+
+      const resolvedAddressLines = cleanAddressEn
+        ? [cleanAddressEn]
+        : cleanAddressKr &&
+            editingCard.data.addressLines?.length &&
+            editingCard.data.addressLines.join(' ').replace(/\s+/g, '') ===
+              cleanAddressKr.replace(/\s+/g, '')
+          ? editingCard.data.addressLines
+          : cleanAddressKr
+            ? [cleanAddressKr]
+            : [];
+
+      const updatedCard: StoredCard = sanitizeCardForVault({
+        ...editingCard,
+        category,
+        notes: cleanNotes || undefined,
+        memo: cleanNotes || undefined,
+        metAt: cleanMetAt,
+        metLocation: cleanMetLocation,
+        creation_mode: hasCustomHtml
+          ? editingCard.creation_mode
+          : isExistingPhotoCard
+            ? 'photo'
+            : editingCard.creation_mode || (frontPhoto ? 'photo' : 'template'),
+        isPhotoCard: hasCustomHtml
+          ? Boolean(editingCard.isPhotoCard)
+          : isExistingPhotoCard
+            ? Boolean(frontPhoto)
+            : false,
+        scannedImage: frontPhoto || undefined,
+        scannedImageBack: backPhoto || undefined,
+        front_image_url: frontPhoto || undefined,
+        back_image_url: backPhoto || undefined,
+        photo_url: frontPhoto || undefined,
+        back_photo_url: backPhoto || undefined,
+        card_features: {
+          ...editingCard.card_features,
+          show_en_name: cleanNameEn ? true : (editingCard.card_features?.show_en_name ?? Boolean(cleanNameEn)),
+          show_sub_org: Boolean(cleanOrgEn || cleanOrgKr),
+          show_address: Boolean(cleanAddressKr || cleanAddressEn),
+        },
+        details: {
+          ...editingCard.details,
+          en_name: cleanNameEn,
+          sub_org: editingCard.details?.sub_org ?? editingCard.data.subOrg ?? '',
+          address: cleanAddressKr,
+          address_en: cleanAddressEn,
+          slogan: editingCard.details?.slogan ?? editingCard.data.backTagline ?? '',
+          show_address: Boolean(cleanAddressKr || cleanAddressEn),
+          show_en_name: Boolean(cleanNameEn),
+        },
+        data: {
+          ...editingCard.data,
+          name: cleanName,
+          nameEn: cleanNameEn,
+          nameKr: '',
+          title: cleanTitleEn,
+          titleKr: cleanTitleKr,
+          organization: cleanOrgEn,
+          organizationKr: cleanOrgKr,
+          phone: phone.trim(),
+          phoneRaw: rawPhone,
+          whatsappUrl: rawPhone ? `https://wa.me/${rawPhone.replace(/^\+/, '')}` : '',
+          email: cleanEmail,
+          website: cleanWebsite,
+          websiteDisplay: cleanWebsiteDisplay,
+          addressLines: resolvedAddressLines,
+          addressKr: cleanAddressKr,
+          address_en: cleanAddressEn,
+          details: {
+            ...editingCard.data.details,
+            en_name: cleanNameEn,
+            sub_org: editingCard.data.details?.sub_org ?? editingCard.data.subOrg ?? '',
+            address: cleanAddressKr,
+            address_en: cleanAddressEn,
+            slogan: editingCard.data.details?.slogan ?? editingCard.data.backTagline ?? '',
+            show_address: Boolean(cleanAddressKr || cleanAddressEn),
+            show_en_name: Boolean(cleanNameEn),
+          },
+        },
+      }, {
+        id: editingCard.id,
+        category,
+        notes: cleanNotes || undefined,
+        memo: cleanNotes || undefined,
+        metAt: cleanMetAt,
+        metLocation: cleanMetLocation,
+      });
+
+      onSaveCard(updatedCard);
+      resetModalInputs();
+      onClose();
+      return;
+    }
+
     const id = `photo-card-${Date.now()}`;
     const now = new Date().toISOString().split('T')[0];
 
@@ -701,11 +980,13 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       layout_type: 'editorial_minimal',
       card_features: {
         show_en_name: Boolean(cleanNameEn),
-        show_sub_org: Boolean(cleanOrg),
-        show_address: Boolean(cleanAddress),
+        show_sub_org: Boolean(cleanOrgEn || cleanOrgKr),
+        show_address: Boolean(cleanAddressKr || cleanAddressEn),
         monogram_text: '',
       },
       createdAt: now,
+      metAt: cleanMetAt,
+      metLocation: cleanMetLocation,
       notes: cleanNotes || (isEn ? 'Archived physical card' : '실물 명함 보관'),
       scannedImage: frontPhoto || undefined,
       scannedImageBack: backPhoto || undefined,
@@ -714,20 +995,20 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       details: {
         en_name: cleanNameEn,
         sub_org: '',
-        address: cleanAddress,
-        address_en: '',
+        address: cleanAddressKr,
+        address_en: cleanAddressEn,
         slogan: '',
-        show_address: Boolean(cleanAddress),
+        show_address: Boolean(cleanAddressKr || cleanAddressEn),
         show_en_name: Boolean(cleanNameEn),
       },
       data: {
         name: cleanName,
         nameEn: cleanNameEn,
         nameKr: '',
-        title: '',
-        titleKr: cleanTitle,
-        organization: '',
-        organizationKr: cleanOrg,
+        title: cleanTitleEn,
+        titleKr: cleanTitleKr,
+        organization: cleanOrgEn,
+        organizationKr: cleanOrgKr,
         subOrg: '',
         phone: phone.trim(),
         phoneRaw: rawPhone,
@@ -735,16 +1016,16 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         email: cleanEmail,
         website: cleanWebsite,
         websiteDisplay: cleanWebsiteDisplay,
-        addressLines: cleanAddress ? [cleanAddress] : [],
-        addressKr: cleanAddress,
-        address_en: '',
+        addressLines: cleanAddressEn ? [cleanAddressEn] : cleanAddressKr ? [cleanAddressKr] : [],
+        addressKr: cleanAddressKr,
+        address_en: cleanAddressEn,
         details: {
           en_name: cleanNameEn,
           sub_org: '',
-          address: cleanAddress,
-          address_en: '',
+          address: cleanAddressKr,
+          address_en: cleanAddressEn,
           slogan: '',
-          show_address: Boolean(cleanAddress),
+          show_address: Boolean(cleanAddressKr || cleanAddressEn),
           show_en_name: Boolean(cleanNameEn),
         },
         googleMapsUrl: '',
@@ -857,7 +1138,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isEn ? 'Add Card' : '명함 추가'}
+        aria-label={isEditMode ? (isEn ? 'Edit Contact Card' : '보관 명함 편집') : (isEn ? 'Add Card' : '명함 추가')}
         aria-busy={isProcessing}
         className="relative w-full max-w-xl sm:max-w-2xl min-h-[580px] sm:min-h-[620px] max-h-[90dvh] flex flex-col rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-[var(--app-shadow)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -906,71 +1187,98 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
 
         {/* Minimalist Modal Header */}
         <div className="px-6 sm:px-7 pt-5 pb-4 border-b border-[var(--app-border)] space-y-4 shrink-0 bg-[var(--app-bg)]">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-semibold text-[var(--app-text)] tracking-tight">
-              {isEn ? 'Add Card' : '명함 추가'}
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-[var(--app-text)] tracking-tight truncate">
+              {isEditMode
+                ? isEn
+                  ? 'Edit Contact Card'
+                  : '보관 명함 편집'
+                : isEn
+                  ? 'Add Card'
+                  : '명함 추가'}
             </h3>
-            <button
-              type="button"
-              onClick={handleSafeClose}
-              disabled={isProcessing || isResolvingLink}
-              className="min-w-[36px] min-h-[36px] -mr-1.5 flex items-center justify-center rounded-full text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-40 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              title={t.common.close}
-              aria-label={t.common.close}
-            >
-              <X className="w-4 h-4 stroke-[1.5]" />
-            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isEditMode && editingCard && onOpenAdvancedEditor && (
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={() => {
+                    const target = editingCard;
+                    resetModalInputs();
+                    onOpenAdvancedEditor(target);
+                  }}
+                  title={isEn ? 'Open visual layout & design editor' : '디자인 · 레이아웃 고급 편집'}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-40"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 stroke-[1.6]" />
+                  <span className="hidden sm:inline">{isEn ? 'Design Editor' : '디자인 편집'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleSafeClose}
+                disabled={isProcessing || isResolvingLink}
+                className="min-w-[36px] min-h-[36px] -mr-1.5 flex items-center justify-center rounded-full text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-40 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={t.common.close}
+                aria-label={t.common.close}
+              >
+                <X className="w-4 h-4 stroke-[1.5]" />
+              </button>
+            </div>
           </div>
 
-          {/* Registration Source Mode Switcher */}
-          <div className="inline-flex items-center gap-1 p-1 bg-[var(--app-surface-subtle)] border border-[var(--app-border)] rounded-xl text-xs whitespace-nowrap">
-            <button
-              type="button"
-              onClick={() => setRegisterMode('photo')}
-              title={isEn ? 'Scan Physical Card' : '실물 사진 스캔'}
-              aria-label={isEn ? 'Scan Physical Card' : '실물 사진 스캔'}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
-                registerMode === 'photo'
-                  ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
-                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
-              }`}
-            >
-              <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
-              <span className="hidden sm:inline">{isEn ? 'Scan Photo' : '실물 사진 스캔'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegisterMode('link')}
-              title={isEn ? 'Add by Share Link' : '공유 링크 등록'}
-              aria-label={isEn ? 'Add by Share Link' : '공유 링크 등록'}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
-                registerMode === 'link'
-                  ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
-                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
-              }`}
-            >
-              <Link2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
-              <span className="hidden sm:inline">{isEn ? 'Shared Link' : '공유 링크 등록'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setRegisterMode('contacts')}
-              title={isEn ? 'Import Contacts' : '연락처에서 가져오기'}
-              aria-label={isEn ? 'Import Contacts' : '연락처에서 가져오기'}
-              className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
-                registerMode === 'contacts'
-                  ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
-                  : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
-              }`}
-            >
-              <UserPlus className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
-              <span className="hidden sm:inline">{isEn ? 'From Contacts' : '연락처에서 가져오기'}</span>
-            </button>
-          </div>
+          {/* Registration Source Mode Switcher (Add Mode Only) */}
+          {!isEditMode && (
+            <div className="inline-flex items-center gap-1 p-1 bg-[var(--app-surface-subtle)] border border-[var(--app-border)] rounded-xl text-xs whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => setRegisterMode('photo')}
+                title={isEn ? 'Scan Physical Card' : '실물 사진 스캔'}
+                aria-label={isEn ? 'Scan Physical Card' : '실물 사진 스캔'}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
+                  registerMode === 'photo'
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
+                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                }`}
+              >
+                <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
+                <span className="hidden sm:inline">{isEn ? 'Scan Photo' : '실물 사진 스캔'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRegisterMode('link')}
+                title={isEn ? 'Add by Share Link' : '공유 링크 등록'}
+                aria-label={isEn ? 'Add by Share Link' : '공유 링크 등록'}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
+                  registerMode === 'link'
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
+                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                }`}
+              >
+                <Link2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
+                <span className="hidden sm:inline">{isEn ? 'Shared Link' : '공유 링크 등록'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRegisterMode('contacts')}
+                title={isEn ? 'Import Contacts' : '연락처에서 가져오기'}
+                aria-label={isEn ? 'Import Contacts' : '연락처에서 가져오기'}
+                className={`flex items-center justify-center gap-1.5 px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg cursor-pointer whitespace-nowrap transition-colors ${
+                  registerMode === 'contacts'
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold shadow-sm'
+                    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                }`}
+              >
+                <UserPlus className="w-4 h-4 sm:w-3.5 sm:h-3.5 stroke-[1.75]" />
+                <span className="hidden sm:inline">{isEn ? 'From Contacts' : '연락처에서 가져오기'}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Whitespace-Driven Modal Body */}
-        {registerMode === 'contacts' ? (
+        {!isEditMode && registerMode === 'contacts' ? (
           <div className="flex-1 flex flex-col min-h-[480px] overflow-hidden">
             <ImportContactsModal
               isOpen={true}
@@ -1331,9 +1639,15 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
               <div className="space-y-1.5">
                 <label className="flex items-center justify-between text-[11px]">
                   <span className="text-[var(--app-text)] font-medium">{isEn ? 'Phone' : '연락처'}</span>
-                  <span className="text-[10px] text-[var(--app-accent)] font-medium">
-                    {isEn ? 'Required' : '필수'}
-                  </span>
+                  {isEditMode ? (
+                    <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                      {isEn ? 'Optional' : '선택'}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-[var(--app-accent)] font-medium">
+                      {isEn ? 'Required' : '필수'}
+                    </span>
+                  )}
                 </label>
                 <input
                   type="text"
@@ -1464,6 +1778,149 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
                   className={INPUT_CLASS}
                 />
               </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <label className="flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--app-text-muted)] font-normal">
+                    {isEn ? 'Meeting Date' : '만난 날짜'}
+                  </span>
+                  <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                    {isEn ? 'Optional' : '선택'}
+                  </span>
+                </label>
+                <input
+                  type="date"
+                  value={metAt}
+                  disabled={isProcessing}
+                  onChange={(e) => setMetAt(e.target.value)}
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--app-text-muted)] font-normal">
+                    {isEn ? 'Meeting Place / Event' : '만난 장소 / 행사'}
+                  </span>
+                  <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                    {isEn ? 'Optional' : '선택'}
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={metLocation}
+                  disabled={isProcessing}
+                  onChange={(e) => setMetLocation(e.target.value)}
+                  placeholder={isEn ? 'e.g., COEX Conference, Seoul' : '예: COEX 컨퍼런스, 삼성역'}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            </div>
+
+            {/* Collapsible Bilingual / Secondary Fields */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSecondaryFields((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer"
+              >
+                {showSecondaryFields ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isEn
+                    ? 'Secondary / English Fields (Name, Org, Title, Address)'
+                    : '영문 · 보조 정보 입력 (보조 성명·영문 소속·직함·주소)'}
+                </span>
+              </button>
+
+              {showSecondaryFields && (
+                <div className="mt-3 space-y-3.5 pt-3 border-t border-[var(--app-border)]/70 animate-in fade-in duration-150">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--app-text-muted)] font-normal">
+                          {isEn ? 'Secondary / Romanized Name' : '영문 · 보조 성명'}
+                        </span>
+                        <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                          {isEn ? 'Optional' : '선택'}
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={nameEn}
+                        disabled={isProcessing}
+                        onChange={(e) => setNameEn(e.target.value)}
+                        placeholder={isEn ? 'Secondary or romanized name' : '영문 또는 보조 성명'}
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--app-text-muted)] font-normal">
+                          {isEn ? 'English Organization' : '영문 소속'}
+                        </span>
+                        <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                          {isEn ? 'Optional' : '선택'}
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={organizationEn}
+                        disabled={isProcessing}
+                        onChange={(e) => setOrganizationEn(e.target.value)}
+                        placeholder="Organization in English"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--app-text-muted)] font-normal">
+                          {isEn ? 'English Title' : '영문 직함'}
+                        </span>
+                        <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                          {isEn ? 'Optional' : '선택'}
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={titleEn}
+                        disabled={isProcessing}
+                        onChange={(e) => setTitleEn(e.target.value)}
+                        placeholder="Title in English"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--app-text-muted)] font-normal">
+                          {isEn ? 'English Address' : '영문 주소'}
+                        </span>
+                        <span className="text-[10px] text-[var(--app-text-muted)] opacity-75">
+                          {isEn ? 'Optional' : '선택'}
+                        </span>
+                      </label>
+                      <input
+                        type="text"
+                        value={addressEn}
+                        disabled={isProcessing}
+                        onChange={(e) => setAddressEn(e.target.value)}
+                        placeholder="Address in English"
+                        className={INPUT_CLASS}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Category Selector */}
@@ -1604,30 +2061,59 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         </div>
       )}
 
-      {/* Minimalist Pure-Text Modal Footer */}
-      {registerMode !== 'contacts' && (
-        <div className="px-6 sm:px-7 py-4 border-t border-[var(--app-border)] flex items-center justify-between shrink-0 bg-[var(--app-bg)]">
-          <button
-            type="button"
-            disabled={isProcessing || isResolvingLink}
-            onClick={handleSafeClose}
-            className="min-h-[40px] px-4 py-2 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-40 disabled:pointer-events-none cursor-pointer text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-          >
-            {t.common.cancel}
-          </button>
+      {/* Minimalist Modal Footer */}
+      {(isEditMode || registerMode !== 'contacts') && (
+        <div className="px-6 sm:px-7 py-4 border-t border-[var(--app-border)] flex items-center justify-between gap-2.5 shrink-0 bg-[var(--app-bg)]">
+          <div>
+            {isEditMode && editingCard && onDeleteCard && (
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={() => {
+                  const targetId = editingCard.id;
+                  resetModalInputs();
+                  onClose();
+                  onDeleteCard(targetId);
+                }}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl border border-rose-500/35 bg-rose-500/[0.06] text-rose-600 dark:text-rose-300 hover:bg-rose-500/15 hover:border-rose-500/60 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+                title={isEn ? 'Delete this card' : '이 명함 삭제'}
+                aria-label={isEn ? 'Delete this card' : '이 명함 삭제'}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{t.common.delete}</span>
+              </button>
+            )}
+          </div>
 
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={
-              registerMode === 'photo'
-                ? !name.trim() || !phone.trim() || isProcessing
-                : !resolvedLinkCard || isResolvingLink
-            }
-            className="min-h-[40px] px-6 py-2.5 rounded-xl bg-[var(--app-accent)] hover:opacity-90 disabled:opacity-35 disabled:pointer-events-none text-[var(--app-accent-fg)] font-semibold text-xs tracking-wide cursor-pointer whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-          >
-            {isEn ? 'Save to Vault' : '보관함에 저장'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isProcessing || isResolvingLink}
+              onClick={handleSafeClose}
+              className="min-h-[40px] px-4 py-2 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-40 disabled:pointer-events-none cursor-pointer text-xs font-medium whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            >
+              {t.common.cancel}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={
+                isEditMode
+                  ? !name.trim() || isProcessing
+                  : registerMode === 'photo'
+                    ? !name.trim() || !phone.trim() || isProcessing
+                    : !resolvedLinkCard || isResolvingLink
+              }
+              className="min-h-[40px] px-6 py-2.5 rounded-xl bg-[var(--app-accent)] hover:opacity-90 disabled:opacity-35 disabled:pointer-events-none text-[var(--app-accent-fg)] font-semibold text-xs tracking-wide cursor-pointer whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            >
+              {isEditMode
+                ? t.common.save
+                : isEn
+                  ? 'Save to Vault'
+                  : '보관함에 저장'}
+            </button>
+          </div>
         </div>
       )}
       </div>

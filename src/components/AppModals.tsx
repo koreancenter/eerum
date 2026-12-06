@@ -283,13 +283,21 @@ export const AppModals: React.FC<AppModalsProps> = ({
           />
         )}
 
-        {/* Photo Archiving & Card Scan Modal */}
+        {/* Photo Archiving & Card Scan / Vault Edit Modal */}
         {modals.isScanOpen && (
           <PhotoArchiveModal
             isOpen={modals.isScanOpen}
             onClose={modals.closeScan}
+            editingCard={modals.scanEditingCard}
             onSaveCard={onSaveCard}
+            onDeleteCard={onDeleteCard}
+            onOpenAdvancedEditor={(cardToDesign) => {
+              modals.closeScan();
+              modals.openEditor(cardToDesign, false);
+            }}
             existingCards={existingCards}
+            categories={resolvedCategories}
+            isSampleMode={isSamplePreview}
             onImportCards={handleImport}
             showToast={showToast}
             onOpenImportContacts={handleOpenImportFromScan}

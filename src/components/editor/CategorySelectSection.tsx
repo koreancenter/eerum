@@ -64,8 +64,8 @@ export const CategorySelectSection: React.FC<CategorySelectSectionProps> = ({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <label className="text-xs font-medium text-[var(--editor-label)]">{resolvedLabel}</label>
+      <div className="flex items-center justify-between h-4">
+        <label className="text-xs font-medium text-[var(--editor-label)] leading-4">{resolvedLabel}</label>
         {!isAddingCategory && (
           <button
             type="button"
@@ -73,9 +73,9 @@ export const CategorySelectSection: React.FC<CategorySelectSectionProps> = ({
               setCategoryError(null);
               setIsAddingCategory(true);
             }}
-            className="px-2 py-0.5 rounded-md border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-[11px] font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] inline-flex items-center gap-0.5 cursor-pointer"
+            className="p-0 border-0 bg-transparent text-xs leading-4 font-medium text-[var(--editor-muted)] hover:text-[var(--editor-text)] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
           >
-            <Plus className="w-3 h-3 stroke-[2]" />
+            <Plus className="w-3 h-3 stroke-[1.75]" />
             <span>{isEn ? 'New' : '새 분류'}</span>
           </button>
         )}

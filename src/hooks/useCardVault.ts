@@ -633,77 +633,6 @@ export function useCardVault({
     modals.openEditor,
   ]);
 
-  // Create New Third-Party Vault Card via Full Editor (`isMyCard: false` — never overwrites My Card)
-  const handleOpenCreateVaultCardModal = useCallback(() => {
-    requireUnlock(() => {
-      const recentThemePref = getMostRecentCardTheme();
-      const newVaultTemplate: StoredCard = {
-        id: `vault-card-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        isMyCard: false,
-        isDefault: false,
-        theme: recentThemePref?.theme || 'pure_white',
-        layout_type: 'editorial_minimal',
-        card_features: {
-          show_en_name: true,
-          show_sub_org: true,
-          show_address: true,
-          monogram_text: '',
-          ...(recentThemePref?.customBgColor
-            ? { custom_bg_color: recentThemePref.customBgColor }
-            : {}),
-        },
-        category: 'VIP 파트너',
-        createdAt: new Date().toISOString().split('T')[0],
-        notes: '',
-        details: {
-          en_name: '',
-          sub_org: '',
-          address: '',
-          address_en: '',
-          slogan: '',
-          show_address: true,
-          show_en_name: true,
-        },
-        data: {
-          organization: '',
-          organizationKr: '',
-          subOrg: '',
-          name: '',
-          nameEn: '',
-          nameKr: '',
-          title: '',
-          titleKr: '',
-          phone: '',
-          phoneRaw: '',
-          whatsappUrl: '',
-          email: '',
-          website: '',
-          websiteDisplay: '',
-          addressLines: [],
-          addressKr: '',
-          address_en: '',
-          addressEn: '',
-          details: {
-            en_name: '',
-            sub_org: '',
-            address: '',
-            address_en: '',
-            slogan: '',
-            show_address: true,
-            show_en_name: true,
-          },
-          googleMapsUrl: '',
-          naverMapsUrl: '',
-          backTitle: '',
-          backSubtitle: '',
-          backTagline: '',
-          backHqAddress: '',
-        },
-      };
-      modals.openEditor(newVaultTemplate, true);
-    });
-  }, [requireUnlock, modals.openEditor]);
-
   // Bulk import contacts into the Vault
   const handleImportCards = useCallback(
     (newCards: StoredCard[]) => {
@@ -1324,7 +1253,6 @@ export function useCardVault({
     handleBiometricUnlock,
     handleSelectMyCard,
     handleOpenCreateModal,
-    handleOpenCreateVaultCardModal,
     handleImportCards,
     handleRegisterSharedCardToVault,
     handleSaveCard,
