@@ -62,7 +62,9 @@ export class CardSerializer {
 
     if (card.customDomain && card.customDomain.trim()) {
       const cleanDomain = this.normalizeDomain(card.customDomain);
-      return `https://${cleanDomain}`;
+      if (cleanDomain && !this.isPlatformHost(cleanDomain)) {
+        return `https://${cleanDomain}`;
+      }
     }
     const slug = card.slug || card.id;
 
@@ -91,7 +93,10 @@ export class CardSerializer {
       return ext.replace(/^https?:\/\//, '').replace(/\/$/, '');
     }
     if (card.customDomain && card.customDomain.trim()) {
-      return this.normalizeDomain(card.customDomain);
+      const cleanDomain = this.normalizeDomain(card.customDomain);
+      if (cleanDomain && !this.isPlatformHost(cleanDomain)) {
+        return cleanDomain;
+      }
     }
     const slug = card.slug || card.id;
     return `${APP_BASE_DOMAIN}/card/${slug}`;

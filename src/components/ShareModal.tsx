@@ -62,7 +62,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
 
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
-  const resolvedUrl = cardUrl || data.website || 'https://eerum.goguma.app/master';
+  const resolvedUrl = cardUrl || data.website || 'https://eerum.goguma.app/card/master';
 
   // Generate high-contrast QR code
   useEffect(() => {

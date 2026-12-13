@@ -62,7 +62,7 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
   const safeWebsiteUrl = useMemo(() => sanitizeExternalUrl(data.website), [data.website]);
 
   useEffect(() => {
-    const targetUrl = safeWebsiteUrl || 'https://eerum.goguma.app/master';
+    const targetUrl = safeWebsiteUrl || 'https://eerum.goguma.app/card/master';
     QRCode.toString(targetUrl, {
       type: 'svg',
       margin: 0,

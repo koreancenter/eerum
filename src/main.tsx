@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { latchDevBootState } from './utils/lazyWithRetry';
 
 function scheduleServiceWorkerRegistration(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -41,5 +42,48 @@ function scheduleServiceWorkerRegistration(): void {
   }
 }
 
+function cleanupDevServiceWorkers(): void {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker
+    .getRegistrations()
+    .then(async (registrations) => {
+      if (registrations.length === 0) return false;
+      const results = await Promise.all(registrations.map((reg) => reg.unregister()));
+      return results.some(Boolean);
+    })
+    .then(async (unregistered) => {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        const staleKeys = keys.filter(
+          (key) =>
+            key.includes('workbox') ||
+            key.includes('precache') ||
+            key.includes('vite-pwa')
+        );
+        await Promise.all(staleKeys.map((key) => caches.delete(key)));
+      }
+      if (unregistered) {
+        try {
+          const guardKey = 'eerum_dev_sw_cleaned';
+          if (!window.sessionStorage.getItem(guardKey)) {
+            window.sessionStorage.setItem(guardKey, '1');
+            window.location.reload();
+          }
+        } catch {
+          // Ignore sessionStorage restrictions
+        }
+      }
+    })
+    .catch(() => {
+      // Ignore cleanup failures in restricted contexts
+    });
+}
+
 createRoot(document.getElementById('root')!).render(<App />);
-scheduleServiceWorkerRegistration();
+
+if (import.meta.env.PROD) {
+  scheduleServiceWorkerRegistration();
+} else {
+  cleanupDevServiceWorkers();
+  latchDevBootState();
+}

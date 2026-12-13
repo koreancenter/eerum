@@ -500,8 +500,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       languageToggleAria: '언어 전환 (한국어 / English)',
     },
     welcome: {
-      sectionAria: 'eerum 로컬 계정 및 디지털 명함 스튜디오',
-      eyebrow: 'Private Digital Identity Studio',
+      sectionAria: 'eerum 로컬 계정 및 디지털 명함',
+      eyebrow: 'On-Device Digital Business Card',
       titleKr: '이룸',
       heroSubLine1: '서버에 남지 않는 온디바이스 암호화로',
       heroSubLine2: '당신만의 디지털 명함과 프라이빗 보관함을 완성하세요.',
@@ -528,9 +528,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       yesterday: '어제',
       daysAgo: (days) => `${days}일 전`,
       features: [
-        { title: '3D Studio', sub: '3D Canvas / Custom Card' },
-        { title: 'Instant Share', sub: 'Offline QR / 300 DPI PDF' },
-        { title: 'Zero-Server Vault', sub: 'AES-256 / On-Device' },
+        { title: '3D 디지털 명함', sub: '커스텀 · 스캔 · HTML 명함' },
+        { title: '즉시 공유 · 인쇄', sub: '오프라인 QR · NFC · 300 DPI PDF' },
+        { title: '온디바이스 보안 보관함', sub: 'AES-256 · PIN · 생체인증' },
       ],
     },
     onboarding: {
@@ -552,7 +552,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       backToVaultList: '보관함 목록으로',
       backToSampleVault: '샘플 보관함 목록으로',
       saveSharedToVault: '명함 보관함에 등록',
-      createOwnCardCta: '나만의 럭셔리 디지털 명함 만들기',
+      createOwnCardCta: '나만의 디지털 명함 만들기',
     },
     locked: {
       title: '명함 보관함이 잠겨 있습니다',
@@ -587,7 +587,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       linkCopyFailedToast: '링크 복사에 실패했습니다.',
       vcardDownloadedToast: (name) => `${name}님의 연락처(vCard)가 다운로드되었습니다.`,
       newCardTitle: '새 명함 만들기',
-      newCardEmptyDesc: '등록된 내 명함이 없습니다. 첫 번째 럭셔리 디지털 명함을 만들어 보세요.',
+      newCardEmptyDesc: '등록된 내 명함이 없습니다. 첫 번째 디지털 명함을 만들어 보세요.',
       newCardEmptyCta: '지금 첫 명함 생성하기',
       newCardGhostDesc: '새로운 직함이나 소속 단체 명함을 추가합니다',
       addNewCardShort: '새 명함 추가',
@@ -967,10 +967,10 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       languageToggleAria: 'Switch language (Korean / English)',
     },
     welcome: {
-      sectionAria: 'eerum Local Account and Digital Business Card Studio',
-      eyebrow: 'Private Digital Identity Studio',
+      sectionAria: 'eerum Local Account and Digital Business Card',
+      eyebrow: 'On-Device Digital Business Card',
       titleKr: '',
-      heroSubLine1: 'Zero-server, on-device encrypted studio',
+      heroSubLine1: 'Zero-server, on-device encrypted vault',
       heroSubLine2: 'for your personal digital business cards and private vault.',
       existingAccountTitle: 'Sign In to Local Vault',
       accountCount: (count) => `${count} ${count === 1 ? 'account' : 'accounts'}`,
@@ -995,9 +995,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       yesterday: 'Yesterday',
       daysAgo: (days) => `${days}d ago`,
       features: [
-        { title: '3D Studio', sub: '3D Canvas / Custom Card' },
-        { title: 'Instant Share', sub: 'Offline QR / 300 DPI PDF' },
-        { title: 'Zero-Server Vault', sub: 'AES-256 / On-Device' },
+        { title: '3D Digital Card', sub: 'Custom · Scan · HTML Card' },
+        { title: 'Instant Share', sub: 'Offline QR · NFC · 300 DPI PDF' },
+        { title: 'On-Device Vault', sub: 'AES-256 · PIN · Biometrics' },
       ],
     },
     onboarding: {

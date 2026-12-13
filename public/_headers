@@ -26,3 +26,6 @@
 /index.html
   Cache-Control: public, max-age=0, s-maxage=300, stale-while-revalidate=86400
   X-Content-Type-Options: nosniff
+
+/api/*
+  X-Robots-Tag: noindex

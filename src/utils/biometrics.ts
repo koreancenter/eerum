@@ -315,7 +315,7 @@ export async function registerBiometric(
     const publicKeyCredentialCreationOptions: PublicKeyCredentialCreationOptions = {
       challenge,
       rp: {
-        name: 'eerum Local Card Studio',
+        name: 'eerum',
         id: window.location.hostname === 'localhost' ? 'localhost' : window.location.hostname,
       },
       user: {

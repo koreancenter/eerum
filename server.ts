@@ -3,6 +3,7 @@ import http from 'http';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import path from 'path';
+import fs from 'fs';
 import crypto from 'crypto';
 import { pathToFileURL } from 'url';
 import type { StoredCard } from './src/types/card.ts';
@@ -37,6 +38,11 @@ import {
   type CardStorageAdapter,
   type D1DatabaseLike,
 } from './server/storageTypes.ts';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  renderSeoHtml,
+} from './server/seoHtml.ts';
 
 dotenv.config();
 process.env.DISABLE_HMR = 'true';
@@ -233,6 +239,10 @@ export async function createServerApp(options: CreateAppOptions = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex');
+    next();
+  });
   app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
 
   // Clean JSON error handling for oversized payloads (>3MB) and malformed JSON
@@ -289,39 +299,29 @@ export async function createServerApp(options: CreateAppOptions = {}) {
   const p2pCleanupTimer = setInterval(() => purgeExpiredSignalRooms(), 15_000);
   p2pCleanupTimer.unref();
 
-  // SEO Crawler Endpoints for Lighthouse & Search Engines
+  // SEO Crawler Endpoints for Search Engines
   app.get('/robots.txt', (req, res) => {
     res.type('text/plain; charset=utf-8');
-    res.send(
-      `User-agent: *\nAllow: /\n\nSitemap: https://${process.env.BASE_DOMAIN || 'eerum.goguma.app'}/sitemap.xml\n`
-    );
+    res.send(buildRobotsTxt(process.env.BASE_DOMAIN));
   });
 
-  app.get('/sitemap.xml', (req, res) => {
+  app.get('/sitemap.xml', async (req, res) => {
+    let publicCards: StoredCard[] = [];
+    try {
+      publicCards = await storage.listPublicCards(100);
+    } catch {
+      publicCards = [];
+    }
     res.type('application/xml; charset=utf-8');
-    res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://${process.env.BASE_DOMAIN || 'eerum.goguma.app'}/</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://${process.env.BASE_DOMAIN || 'eerum.goguma.app'}/card/master</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-</urlset>`);
+    res.send(buildSitemapXml(process.env.BASE_DOMAIN, publicCards));
   });
 
   // Health check endpoint
   app.get('/api/health', (req, res) => {
     res.json({
       status: 'ok',
-      service: 'Korean Center Card Studio',
-      architecture: 'Zero-AI Local-First & Quiet Luxury Minimalist',
+      service: 'eerum',
+      architecture: 'Local-First On-Device Vault',
       storage: storage.kind,
     });
   });
@@ -740,7 +740,7 @@ export async function createServerApp(options: CreateAppOptions = {}) {
 export async function startServer() {
   const port = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
-  const { app } = await createServerApp();
+  const { app, storage } = await createServerApp();
   const httpServer = http.createServer(app);
 
   if (!isProd) {
@@ -752,6 +752,42 @@ export async function startServer() {
       },
       appType: 'spa',
     });
+
+    app.get('*', async (req, res, next) => {
+      const reqPath = req.path || '/';
+      if (
+        reqPath.startsWith('/api/') ||
+        reqPath.startsWith('/@') ||
+        reqPath.startsWith('/src/') ||
+        reqPath.startsWith('/node_modules/') ||
+        reqPath.startsWith('/__') ||
+        (reqPath !== '/index.html' && /\.[a-zA-Z0-9]+$/.test(reqPath))
+      ) {
+        return next();
+      }
+
+      try {
+        const indexPath = path.resolve(process.cwd(), 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const transformedHtml = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const fullUrl = `${req.protocol}://${req.get('host') || 'localhost:3000'}${req.originalUrl}`;
+        const rendered = await renderSeoHtml({
+          templateHtml: transformedHtml,
+          requestUrl: fullUrl,
+          headersHost: req.get('host'),
+          baseDomain: process.env.BASE_DOMAIN,
+          googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
+          storage,
+        });
+        res.status(rendered.status);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(rendered.html);
+      } catch (err) {
+        return next(err);
+      }
+    });
+
     app.use(vite.middlewares);
 
     httpServer.on('upgrade', (req, socket) => {
@@ -759,8 +795,14 @@ export async function startServer() {
     });
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
+    const distIndexPath = path.join(distPath, 'index.html');
+    const cachedDistIndexHtml = fs.existsSync(distIndexPath)
+      ? fs.readFileSync(distIndexPath, 'utf-8')
+      : '';
+
     app.use(
       express.static(distPath, {
+        index: false,
         maxAge: '1y',
         immutable: true,
         setHeaders: (res, filePath) => {
@@ -785,9 +827,23 @@ export async function startServer() {
         },
       })
     );
-    app.get('*', (req, res) => {
-      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
+    app.get('*', async (req, res) => {
+      const templateHtml = cachedDistIndexHtml || fs.readFileSync(distIndexPath, 'utf-8');
+      const fullUrl = `${req.protocol}://${req.get('host') || 'eerum.goguma.app'}${req.originalUrl}`;
+      const rendered = await renderSeoHtml({
+        templateHtml,
+        requestUrl: fullUrl,
+        headersHost: req.get('host'),
+        baseDomain: process.env.BASE_DOMAIN,
+        googleSiteVerification: process.env.GOOGLE_SITE_VERIFICATION,
+        storage,
+      });
+      res.setHeader(
+        'Cache-Control',
+        rendered.status === 404 ? 'no-store' : 'public, max-age=0, must-revalidate'
+      );
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.status(rendered.status).send(rendered.html);
     });
   }
 

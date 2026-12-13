@@ -190,7 +190,7 @@ export class CardExporter {
     const pageDesc = isEn
       ? `Digital business card of ${summaryLabel}.`
       : `${summaryLabel}의 디지털 명함입니다.`;
-    const resolvedSafeWebsite = sanitizeExternalUrl(data.website) || 'https://eerum.goguma.app/master';
+    const resolvedSafeWebsite = sanitizeExternalUrl(data.website) || 'https://eerum.goguma.app/card/master';
     const officialUrl = escapeHtmlText(resolvedSafeWebsite);
     const safePhoneHref = escapeHtmlText((data.phoneRaw || '').replace(/[^0-9+]/g, ''));
     const cleanEmail = (data.email || '').replace(/[\r\n\0<>"'\s]/g, '').trim();

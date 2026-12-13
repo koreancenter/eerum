@@ -2,6 +2,89 @@ import React, { Component } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { getCurrentLocale } from '../hooks/useLocale';
 
+interface DevBootState {
+  bootId?: string;
+  depHash?: string | null;
+}
+
+type DevWindow = Window & {
+  __VITE_DEV_BOOT__?: DevBootState;
+};
+
+const DEV_RELOAD_COOLDOWN_MS = 3000;
+const DEV_RELOAD_TS_KEY = 'eerum_dev_reload_ts';
+
+function triggerGuardedDevReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastTs = Number(window.sessionStorage.getItem(DEV_RELOAD_TS_KEY) || 0);
+    const now = Date.now();
+    if (lastTs && now - lastTs < DEV_RELOAD_COOLDOWN_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(DEV_RELOAD_TS_KEY, String(now));
+  } catch {
+    // Proceed with reload if sessionStorage is unavailable
+  }
+  window.location.reload();
+  return true;
+}
+
+export async function ensureDevBundleConsistency(): Promise<boolean> {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return true;
+  const bootState = (window as DevWindow).__VITE_DEV_BOOT__;
+  if (!bootState?.bootId) return true;
+
+  try {
+    const res = await fetch('/__vite_dev_state', { cache: 'no-store' });
+    if (!res.ok) return true;
+    const latest = (await res.json()) as DevBootState;
+
+    if (!bootState.depHash && latest.depHash && latest.bootId === bootState.bootId) {
+      bootState.depHash = latest.depHash;
+    }
+
+    const bootChanged = Boolean(latest.bootId && latest.bootId !== bootState.bootId);
+    const depHashChanged = Boolean(
+      bootState.depHash && latest.depHash && latest.depHash !== bootState.depHash
+    );
+
+    if (bootChanged || depHashChanged) {
+      const reloaded = triggerGuardedDevReload();
+      return !reloaded;
+    }
+  } catch {
+    // Ignore transient network errors
+  }
+
+  return true;
+}
+
+export function latchDevBootState(): void {
+  if (!import.meta.env.DEV || typeof window === 'undefined') return;
+  const bootState = (window as DevWindow).__VITE_DEV_BOOT__;
+  if (!bootState || bootState.depHash) return;
+  void ensureDevBundleConsistency();
+}
+
+function isDualReactHookError(error: unknown): boolean {
+  const msg =
+    error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : typeof error === 'string'
+        ? error
+        : '';
+  return (
+    msg.includes('Invalid hook call') ||
+    msg.includes("reading 'useState'") ||
+    msg.includes("reading 'useEffect'") ||
+    msg.includes("reading 'useContext'") ||
+    msg.includes("reading 'useRef'") ||
+    msg.includes("reading 'useMemo'") ||
+    msg.includes("reading 'useCallback'")
+  );
+}
+
 async function retryDynamicImport<T>(
   importer: () => Promise<T>,
   retries = 4,
@@ -31,9 +114,19 @@ async function retryDynamicImport<T>(
 export function lazyWithRetry<T extends React.ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ): React.FC<React.ComponentProps<T>> {
+  const loadModule = async (): Promise<{ default: T }> => {
+    if (import.meta.env.DEV) {
+      const isConsistent = await ensureDevBundleConsistency();
+      if (!isConsistent) {
+        return new Promise<{ default: T }>(() => {});
+      }
+    }
+    return retryDynamicImport(importer);
+  };
+
   const createLazy = () =>
     React.lazy(() =>
-      retryDynamicImport(importer).catch((err) => {
+      loadModule().catch((err) => {
         LazyTarget = createLazy();
         throw err;
       })
@@ -75,6 +168,10 @@ export class LazyErrorBoundary extends Component<
   }
 
   componentDidCatch(error: unknown) {
+    if (import.meta.env.DEV && isDualReactHookError(error)) {
+      triggerGuardedDevReload();
+      return;
+    }
     console.warn('Dynamic module load failed after retries:', error);
   }
 

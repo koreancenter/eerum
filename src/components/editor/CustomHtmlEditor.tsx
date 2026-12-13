@@ -18,8 +18,8 @@ interface CustomHtmlEditorProps {
   onChangeCategory?: (cat: string) => void;
 }
 
-export const CLOUD_AI_QUIET_LUXURY_PROMPT = `너는 최고급 하이엔드 브랜딩 전문 시니어 UI/UX 디자이너이자 프론트엔드 엔지니어입니다.
-아래의 명함 정보를 바탕으로, 현대적이고 우아한 'Quiet Luxury' 모노크롬 스타일의 디지털 명함 앞면 HTML 코드를 작성해 주세요.
+export const CLOUD_AI_QUIET_LUXURY_PROMPT = `너는 모노크롬 미니멀 브랜딩 전문 UI/UX 디자이너이자 프론트엔드 엔지니어입니다.
+아래의 명함 정보를 바탕으로, 간결하고 균형 잡힌 모노크롬 스타일의 디지털 명함 앞면 HTML 코드를 작성해 주세요.
 
 [명함 정보]
 - 회사/조직명: (예: 고구마 스튜디오)
@@ -37,7 +37,7 @@ export const CLOUD_AI_QUIET_LUXURY_PROMPT = `너는 최고급 하이엔드 브�
    - 보조 및 보더: 섬세한 헤어라인(text-zinc-400 및 border-white/10)
 5. 오직 HTML 코드 블록(\`\`\`html ... \`\`\`)만 출력하고 불필요한 설명은 생략하세요.`;
 
-export const CLOUD_AI_QUIET_LUXURY_PROMPT_EN = `You are a senior UI/UX designer and frontend engineer specializing in Quiet Luxury digital branding.
+export const CLOUD_AI_QUIET_LUXURY_PROMPT_EN = `You are a UI/UX designer and frontend engineer specializing in minimalist digital branding.
 Write clean HTML code for the front face of a minimalist, high-craft digital business card using the details below.
 
 [Card Details]
@@ -90,7 +90,7 @@ export const DEFAULT_LUXURY_HTML_BACK = `<div class="w-full h-full aspect-[1.586
   <h3 class="text-xs font-medium tracking-[0.2em] text-[#F2F2F5] uppercase font-sans">GOGUMA KNOWLEDGE OFFICE</h3>
   <p class="text-[10px] tracking-[0.22em] uppercase text-zinc-400 mt-1.5 max-w-[260px] leading-relaxed">KOREAN CENTER GLOBAL NETWORK</p>
   <span class="mt-4 text-[10px] font-mono text-zinc-400 tracking-wider">
-    eerum.goguma.app/master
+    eerum.goguma.app/card/master
   </span>
 </div>`;
 

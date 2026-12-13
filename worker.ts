@@ -5,7 +5,13 @@
  * SHA-256 ownerKey verification on public slug updates, and strict wallet sync isolation.
  */
 
+import type { StoredCard } from './src/types/card';
 import { D1StorageAdapter } from './server/d1Storage';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  renderSeoHtml,
+} from './server/seoHtml';
 import {
   buildUpsertInputFromPayload,
   constantTimeEqual,
@@ -48,6 +54,7 @@ export interface Env {
   P2P_SIGNAL_KV?: KVNamespaceLike;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   BASE_DOMAIN?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 const MAX_BODY_BYTES = 3 * 1024 * 1024; // 3MB
@@ -271,6 +278,7 @@ function buildApiCorsHeaders(request: Request, env: Env, url: URL): Record<strin
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex',
     'Vary': 'Origin',
   };
 
@@ -303,10 +311,9 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    // 0. Search Engine Crawlers & Lighthouse SEO (robots.txt and sitemap.xml)
+    // 0. Search Engine Crawlers (robots.txt and sitemap.xml)
     if (url.pathname === '/robots.txt' && request.method === 'GET') {
-      const robotsTxt = `User-agent: *\nAllow: /\n\nSitemap: https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/sitemap.xml\n`;
-      return new Response(robotsTxt, {
+      return new Response(buildRobotsTxt(env.BASE_DOMAIN), {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'public, max-age=86400',
@@ -315,22 +322,13 @@ export default {
     }
 
     if (url.pathname === '/sitemap.xml' && request.method === 'GET') {
-      const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/card/master</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-</urlset>`;
-      return new Response(sitemapXml, {
+      let publicCards: StoredCard[] = [];
+      try {
+        publicCards = await storage.listPublicCards(100);
+      } catch {
+        publicCards = [];
+      }
+      return new Response(buildSitemapXml(env.BASE_DOMAIN, publicCards), {
         headers: {
           'Content-Type': 'application/xml; charset=utf-8',
           'Cache-Control': 'public, max-age=86400',
@@ -343,9 +341,9 @@ export default {
       return jsonResponse(
         {
           status: 'ok',
-          service: 'Korean Center Card Studio',
-          architecture: 'Zero-AI Local-First & Quiet Luxury Minimalist',
-          runtime: 'Cloudflare Edge Worker (Unified Serverless Entry Point)',
+          service: 'eerum',
+          architecture: 'Local-First On-Device Vault',
+          runtime: 'Cloudflare Edge Worker',
           storage: storage.kind,
           timestamp: new Date().toISOString(),
         },
@@ -870,25 +868,49 @@ export default {
       );
     }
 
-    // 7. Static Asset Fallback (Vite Single Page App with /card/:slug route support)
+    // 7. Static Asset Fallback & Per-Route SSR SEO Rendering
     if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
-      const assetRes = await env.ASSETS.fetch(request);
-      if (
-        assetRes.status === 404 &&
-        request.method === 'GET' &&
-        !url.pathname.startsWith('/api/')
-      ) {
-        const spaRequest = new Request(new URL('/index.html', request.url), request);
-        const spaRes = await env.ASSETS.fetch(spaRequest);
-        const headers = new Headers(spaRes.headers);
-        headers.set(
-          'Cache-Control',
-          'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
-        );
-        headers.set('X-Content-Type-Options', 'nosniff');
-        return new Response(spaRes.body, { status: 200, headers });
+      const isRootHtmlRequest = url.pathname === '/' || url.pathname === '/index.html';
+      const hasStaticExtension =
+        !isRootHtmlRequest && /\.[a-zA-Z0-9]+$/.test(url.pathname);
+
+      if (request.method === 'GET' && !url.pathname.startsWith('/api/') && !hasStaticExtension) {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes.ok && !isRootHtmlRequest) {
+          return assetRes;
+        }
+
+        const spaRequest = isRootHtmlRequest && assetRes.ok
+          ? null
+          : new Request(new URL('/index.html', request.url), {
+              method: 'GET',
+              headers: request.headers,
+            });
+        const htmlRes = spaRequest ? await env.ASSETS.fetch(spaRequest) : assetRes;
+        if (htmlRes.ok) {
+          const templateHtml = await htmlRes.text();
+          const rendered = await renderSeoHtml({
+            templateHtml,
+            requestUrl: request.url,
+            headersHost: request.headers.get('host'),
+            baseDomain: env.BASE_DOMAIN,
+            googleSiteVerification: env.GOOGLE_SITE_VERIFICATION,
+            storage,
+          });
+          const headers = new Headers(htmlRes.headers);
+          headers.set('Content-Type', 'text/html; charset=utf-8');
+          headers.set(
+            'Cache-Control',
+            rendered.status === 404
+              ? 'no-store'
+              : 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
+          );
+          headers.set('X-Content-Type-Options', 'nosniff');
+          return new Response(rendered.html, { status: rendered.status, headers });
+        }
       }
 
+      const assetRes = await env.ASSETS.fetch(request);
       if (assetRes.ok) {
         const headers = new Headers(assetRes.headers);
         if (url.pathname === '/sw.js' || /^\/workbox-.*\.js$/.test(url.pathname)) {
@@ -906,12 +928,6 @@ export default {
           url.pathname.endsWith('.ico')
         ) {
           headers.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
-        } else if (url.pathname === '/' || url.pathname === '/index.html') {
-          headers.set(
-            'Cache-Control',
-            'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
-          );
-          headers.set('X-Content-Type-Options', 'nosniff');
         }
         return new Response(assetRes.body, { status: assetRes.status, headers });
       }

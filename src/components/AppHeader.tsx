@@ -138,13 +138,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         /* Public Unauthenticated Visitor Header: Muted Brand Watermark Only */
         <>
           <div className="w-full flex items-center justify-center py-0.5 header-brand-mark">
-            <span className="text-xs text-[var(--app-text-muted)] tracking-widest uppercase font-medium select-none font-sans">
-              GOGUMA CARD STUDIO
+            <span className="text-xs text-[var(--app-text-muted)] tracking-[0.14em] uppercase font-medium select-none font-sans">
+              eerum
             </span>
           </div>
           <div className="hidden header-landscape-mini items-center bg-[var(--app-surface)] border border-[var(--app-border)] rounded-full px-3 py-1 shadow-[var(--app-shadow)]">
-            <span className="text-[10px] font-semibold text-[var(--app-text)] tracking-widest uppercase">
-              GOGUMA
+            <span className="text-[10px] font-semibold text-[var(--app-text)] tracking-[0.14em] uppercase">
+              eerum
             </span>
           </div>
         </>

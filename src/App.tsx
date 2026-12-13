@@ -610,6 +610,107 @@ export default function App() {
     [publicCard, themeMap]
   );
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    document.documentElement.lang = locale;
+
+    const setMetaTag = (attr: 'name' | 'property', key: string, content: string) => {
+      const el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (el) el.setAttribute('content', content);
+    };
+
+    const setCanonical = (href: string) => {
+      let canonical = document.querySelector('link[rel="canonical"]');
+      if (!canonical) {
+        canonical = document.createElement('link');
+        canonical.setAttribute('rel', 'canonical');
+        document.head.appendChild(canonical);
+      }
+      canonical.setAttribute('href', href);
+    };
+
+    const defaultOgImage = `https://${APP_BASE_DOMAIN}/og-card.png`;
+    setMetaTag('property', 'og:locale', locale === 'en' ? 'en_US' : 'ko_KR');
+
+    if (isPublicExternalView && resolvedPublicCard) {
+      const data = resolvedPublicCard.data;
+      const namePrimary = (data.nameKr || data.name || resolvedPublicCard.slug || '디지털 명함').trim();
+      const org = (data.organizationKr || data.organization || '').trim();
+      const role = (data.titleKr || data.title || '').trim();
+      const slug = (resolvedPublicCard.slug || resolvedPublicCard.id || '').trim().toLowerCase();
+      const customHost = resolvedPublicCard.customDomain
+        ? resolvedPublicCard.customDomain
+            .trim()
+            .toLowerCase()
+            .replace(/^https?:\/\//, '')
+            .replace(/\/.*$/, '')
+        : '';
+      const isCustomHost = Boolean(customHost) && customHost !== APP_BASE_DOMAIN && customHost !== 'card.goguma.app';
+      const canonicalUrl = isCustomHost
+        ? `https://${customHost}/`
+        : `https://${APP_BASE_DOMAIN}/card/${slug}`;
+
+      const pageTitle = `${[namePrimary, org].filter(Boolean).join(' · ')} — eerum 이룸`;
+      const pageDesc = [namePrimary, org, role, locale === 'en' ? 'Digital Business Card' : 'eerum 디지털 명함 · QR 공유 · 연락처 저장']
+        .filter(Boolean)
+        .join(' · ')
+        .slice(0, 158);
+      const imageCandidate = [
+        resolvedPublicCard.front_image_url,
+        resolvedPublicCard.photo_url,
+        resolvedPublicCard.scannedImage,
+        resolvedPublicCard.card_features?.custom_bg_image,
+      ].find((src) => typeof src === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(src.trim()));
+      const cardOgImage = imageCandidate ? imageCandidate.trim() : defaultOgImage;
+      const cardOgAlt =
+        locale === 'en'
+          ? `${namePrimary} — eerum Digital Business Card`
+          : `${namePrimary} — eerum 이룸 디지털 명함`;
+
+      document.title = pageTitle;
+      setMetaTag('name', 'description', pageDesc);
+      setMetaTag('property', 'og:type', 'profile');
+      setMetaTag('property', 'og:title', pageTitle);
+      setMetaTag('property', 'og:description', pageDesc);
+      setMetaTag('property', 'og:url', canonicalUrl);
+      setMetaTag('property', 'og:image', cardOgImage);
+      setMetaTag('property', 'og:image:alt', cardOgAlt);
+      setMetaTag('name', 'twitter:title', pageTitle);
+      setMetaTag('name', 'twitter:description', pageDesc);
+      setMetaTag('name', 'twitter:image', cardOgImage);
+      setCanonical(canonicalUrl);
+      return;
+    }
+
+    const defaultTitle =
+      locale === 'en'
+        ? 'eerum — Digital Business Card · QR & NFC · Private Vault'
+        : 'eerum 이룸 — 디지털 명함 · QR·NFC 공유 · 명함 보관함';
+    const defaultDesc =
+      locale === 'en'
+        ? 'Create your private digital business card on eerum with no sign-up. Instant offline QR and NFC sharing, PIN-encrypted vault, and 300 DPI print export.'
+        : '가입 없이 바로 만드는 프라이빗 디지털 명함 이룸(eerum). 오프라인 QR·NFC 공유, 기기 내 PIN·생체인증 암호화 보관함, 300 DPI 인쇄용 PDF 제작을 기기에서 바로 시작하세요.';
+    const rootUrl = `https://${APP_BASE_DOMAIN}/`;
+    const defaultOgAlt =
+      locale === 'en'
+        ? 'eerum — On-Device Digital Business Card and Private Vault'
+        : 'eerum 이룸 — 디지털 명함 및 온디바이스 명함 보관함';
+
+    document.title = defaultTitle;
+    setMetaTag('name', 'description', defaultDesc);
+    setMetaTag('property', 'og:type', 'website');
+    setMetaTag('property', 'og:title', defaultTitle);
+    setMetaTag('property', 'og:description', defaultDesc);
+    setMetaTag('property', 'og:url', rootUrl);
+    setMetaTag('property', 'og:image', defaultOgImage);
+    setMetaTag('property', 'og:image:alt', defaultOgAlt);
+    setMetaTag('name', 'twitter:title', defaultTitle);
+    setMetaTag('name', 'twitter:description', defaultDesc);
+    setMetaTag('name', 'twitter:image', defaultOgImage);
+    setCanonical(rootUrl);
+  }, [isPublicExternalView, resolvedPublicCard, locale]);
+
   const activeSampleVaultCard = React.useMemo(
     () =>
       selectedSampleVaultCardId
