@@ -1,9 +1,23 @@
 import type { StoredCard } from '../src/types/card.ts';
 import { isPlatformDomain, normalizeQueryToken } from '../src/types/api.ts';
 import { INITIAL_CARDS } from '../src/constants/sampleCards.ts';
+import {
+  ABOUT_FAQS_KO,
+  BUSINESS_CONTACT_EMAIL,
+  CONTACT_EMAIL,
+  CORE_FEATURES_KO,
+  DEVELOPED_APPS,
+  PRIVACY_SECTIONS_KO,
+  PUBLIC_INFO_SEO_META,
+  RELATED_NETWORK_SITES,
+  TERMS_SECTIONS_KO,
+  type PublicInfoRoute,
+} from '../src/constants/publicInfoContent.ts';
 import type { CardStorageAdapter } from './storageTypes.ts';
 
 export const DEFAULT_SEO_LASTMOD = '2026-12-13';
+
+const PUBLIC_INFO_ROUTES = new Set<string>(['about', 'privacy', 'terms']);
 
 const RESERVED_SPA_ROUTES = new Set([
   'vault',
@@ -15,6 +29,9 @@ const RESERVED_SPA_ROUTES = new Set([
 const RESERVED_INFRA_ROUTES = new Set([
   'api',
   'card',
+  'about',
+  'privacy',
+  'terms',
   'index.html',
   'robots.txt',
   'sitemap.xml',
@@ -77,6 +94,27 @@ export function buildSitemapXml(
     lastmod: DEFAULT_SEO_LASTMOD,
     changefreq: 'daily',
     priority: '1.0',
+  });
+
+  entries.set('/about', {
+    loc: `https://${cleanDomain}/about`,
+    lastmod: DEFAULT_SEO_LASTMOD,
+    changefreq: 'weekly',
+    priority: '0.9',
+  });
+
+  entries.set('/privacy', {
+    loc: `https://${cleanDomain}/privacy`,
+    lastmod: DEFAULT_SEO_LASTMOD,
+    changefreq: 'monthly',
+    priority: '0.6',
+  });
+
+  entries.set('/terms', {
+    loc: `https://${cleanDomain}/terms`,
+    lastmod: DEFAULT_SEO_LASTMOD,
+    changefreq: 'monthly',
+    priority: '0.5',
   });
 
   entries.set('/card/master', {
@@ -147,6 +185,14 @@ function replaceOrRemoveCanonical(html: string, canonicalUrl: string | null): st
 
 function removeHreflangAlternates(html: string): string {
   return html.replace(/<link\s+[^>]*rel="alternate"\s+[^>]*hreflang="[^"]+"[^>]*>\s*/gi, '');
+}
+
+function replaceHreflangAlternates(html: string, canonicalUrl: string): string {
+  const cleaned = removeHreflangAlternates(html);
+  const tags =
+    `<link rel="alternate" hreflang="ko" href="${escapeHtml(canonicalUrl)}" />\n` +
+    `    <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonicalUrl)}" />\n    `;
+  return cleaned.replace('</head>', `    ${tags}</head>`);
 }
 
 function injectHeadMetaBeforeClose(html: string, metaTag: string): string {
@@ -286,9 +332,179 @@ function buildCardSsrHtmlShell(
             </dl>
           </article>
         </main>
-        <footer style="height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:center;padding:0 16px;box-sizing:border-box;">
+        <footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
           <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+            <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
+            <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+          </nav>
         </footer>
+      </div>`;
+}
+
+function buildInfoPageJsonLd(route: PublicInfoRoute, cleanBaseDomain: string) {
+  const meta = PUBLIC_INFO_SEO_META[route];
+  const pageUrl = `https://${cleanBaseDomain}/${route}`;
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'eerum 이룸',
+        item: `https://${cleanBaseDomain}/`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: meta.breadcrumbKo,
+        item: pageUrl,
+      },
+    ],
+  };
+
+  if (route === 'about') {
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'AboutPage',
+          '@id': `${pageUrl}#webpage`,
+          url: pageUrl,
+          name: meta.titleKo,
+          description: meta.descriptionKo,
+          inLanguage: 'ko',
+          isPartOf: { '@id': `https://${cleanBaseDomain}/#website` },
+          about: { '@id': `https://${cleanBaseDomain}/#webapp` },
+        },
+        {
+          '@type': 'FAQPage',
+          '@id': `${pageUrl}#faq`,
+          mainEntity: ABOUT_FAQS_KO.map((faq) => ({
+            '@type': 'Question',
+            name: faq.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: faq.answer,
+            },
+          })),
+        },
+        breadcrumb,
+      ],
+    };
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: meta.titleKo,
+        description: meta.descriptionKo,
+        inLanguage: 'ko',
+        isPartOf: { '@id': `https://${cleanBaseDomain}/#website` },
+      },
+      breadcrumb,
+    ],
+  };
+}
+
+function buildInfoPageSsrShell(route: PublicInfoRoute): string {
+  const commonHeader = `<header style="min-height:49px;border-bottom:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 24px;box-sizing:border-box;">
+          <a href="/" style="font-size:14px;font-weight:700;color:var(--app-text);text-decoration:none;">eerum</a>
+          <nav aria-label="공개 안내 이동" style="display:flex;align-items:center;gap:14px;font-size:12px;">
+            <a href="/about" style="color:${route === 'about' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'about' ? '600' : '400'};text-decoration:none;">서비스 소개 · 가이드</a>
+            <a href="/privacy" style="color:${route === 'privacy' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'privacy' ? '600' : '400'};text-decoration:none;">개인정보처리방침</a>
+            <a href="/terms" style="color:${route === 'terms' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'terms' ? '600' : '400'};text-decoration:none;">이용약관</a>
+          </nav>
+        </header>`;
+
+  const commonFooter = `<footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
+          <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
+          <nav aria-label="약관 및 샘플" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+            <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
+            <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+            <a href="/card/master" style="color:var(--app-text-muted);text-decoration:none;">샘플 명함</a>
+          </nav>
+        </footer>`;
+
+  let mainBody = '';
+
+  if (route === 'about') {
+    mainBody = `<article style="width:100%;max-width:780px;margin:0 auto;text-align:left;line-height:1.7;">
+            <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 8px;">eerum 이룸 · Net to Dot Movement</p>
+            <h1 style="font-size:28px;font-weight:600;color:var(--app-text);margin:0 0 12px;line-height:1.25;">서버에 남지 않는 온디바이스 디지털 명함과 보관함</h1>
+            <p style="font-size:14px;color:var(--app-text-muted);margin:0 0 24px;">이룸(eerum)은 회원가입이나 중앙 서버 저장 없이 브라우저에서 바로 디지털 명함을 만들고, 오프라인 QR·NFC·인쇄용 PDF로 연결하며, PIN 및 생체인증으로 기기 내부에 안전하게 보관할 수 있는 로컬 퍼스트 명함 플랫폼입니다.</p>
+            <section style="margin-top:28px;padding-top:20px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:18px;font-weight:600;color:var(--app-text);margin:0 0 12px;">01. 주요 기능 안내</h2>
+              <ul style="padding-left:18px;margin:0;color:var(--app-text-muted);font-size:13px;">
+                ${CORE_FEATURES_KO.map((f) => `<li style="margin-bottom:8px;"><strong style="color:var(--app-text);">${escapeHtml(f.lead)}</strong> — ${escapeHtml(f.detail)}</li>`).join('')}
+              </ul>
+            </section>
+            <section style="margin-top:28px;padding-top:20px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:18px;font-weight:600;color:var(--app-text);margin:0 0 12px;">02. 철학 — Net to Dot Movement</h2>
+              <p style="font-size:13px;color:var(--app-text-muted);margin:0 0 10px;">eerum은 거대 플랫폼이 장악한 중앙 네트워크(Net)의 데이터 종속과 일방향적 감시에서 벗어나, 사용자 스스로 데이터의 주권을 되찾고 디지털 기기를 능동적 도구로 다루는 Net to Dot Movement의 실천적 결과물입니다.</p>
+              <p style="font-size:13px;color:var(--app-text-muted);margin:0;">문의: <a href="mailto:${escapeHtml(CONTACT_EMAIL)}" style="color:var(--app-text);">${escapeHtml(CONTACT_EMAIL)}</a></p>
+            </section>
+            <section style="margin-top:28px;padding-top:20px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:18px;font-weight:600;color:var(--app-text);margin:0 0 12px;">03. 자주 묻는 질문</h2>
+              <dl style="margin:0;font-size:13px;">
+                ${ABOUT_FAQS_KO.map((item) => `<dt style="font-weight:600;color:var(--app-text);margin-top:12px;">${escapeHtml(item.question)}</dt><dd style="margin:4px 0 0;color:var(--app-text-muted);">${escapeHtml(item.answer)}</dd>`).join('')}
+              </dl>
+            </section>
+            <section style="margin-top:28px;padding-top:20px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:18px;font-weight:600;color:var(--app-text);margin:0 0 10px;">04. 관련 네트워크</h2>
+              <p style="font-size:12px;color:var(--app-text-muted);margin:0;">
+                ${[...DEVELOPED_APPS, ...RELATED_NETWORK_SITES].map((s) => `<a href="${escapeHtml(s.url)}" style="color:var(--app-text-muted);margin-right:10px;">${escapeHtml(s.titleKo)}</a>`).join('')}
+              </p>
+            </section>
+          </article>`;
+  } else if (route === 'privacy') {
+    mainBody = `<article style="width:100%;max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
+            <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 6px;">최종 개정일: 2026년 10월 1일 · 로컬 퍼스트(Local-First) 원칙</p>
+            <h1 style="font-size:26px;font-weight:600;color:var(--app-text);margin:0 0 16px;">개인정보처리방침</h1>
+            <p style="font-size:13px;color:var(--app-text-muted);padding:14px 16px;border-radius:12px;border:1px solid var(--app-border);background:var(--app-surface);margin:0 0 22px;">
+              <strong style="color:var(--app-text);">로컬 퍼스트 핵심 원칙:</strong> 본 서비스는 이용자의 이름, 전화번호, 이메일, 직함, 조직 및 보관함 명함 정보를 중앙 데이터베이스에 일체 전송하거나 수집하지 않습니다. 모든 개인 보관함 데이터는 이용자의 웹 브라우저 로컬 저장소에만 보관됩니다.
+            </p>
+            ${PRIVACY_SECTIONS_KO.map(
+              (sec) => `<section style="margin-bottom:20px;">
+                <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 8px;">${escapeHtml(sec.heading)}</h2>
+                ${sec.paragraphs.map((p) => `<p style="font-size:13px;color:var(--app-text-muted);margin:0 0 6px;">${escapeHtml(p)}</p>`).join('')}
+              </section>`
+            ).join('')}
+          </article>`;
+  } else {
+    mainBody = `<article style="width:100%;max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
+            <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 6px;">최종 개정일: 2026년 10월 1일</p>
+            <h1 style="font-size:26px;font-weight:600;color:var(--app-text);margin:0 0 18px;">서비스 이용약관</h1>
+            ${TERMS_SECTIONS_KO.map(
+              (sec) => `<section style="margin-bottom:18px;">
+                <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 8px;">${escapeHtml(sec.heading)}</h2>
+                ${sec.paragraphs.map((p) => `<p style="font-size:13px;color:var(--app-text-muted);margin:0 0 6px;">${escapeHtml(p)}</p>`).join('')}
+              </section>`
+            ).join('')}
+            <section style="margin-top:24px;padding-top:18px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 10px;">운영 주체 및 사업자 정보</h2>
+              <dl style="margin:0;font-size:13px;color:var(--app-text-muted);line-height:1.8;">
+                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">운영사: </dt><dd style="display:inline;margin:0;">한국센터글로벌네트워크 지식관리실</dd></div>
+                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">사업자등록번호: </dt><dd style="display:inline;margin:0;">141-82-83410</dd></div>
+                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">통신판매업신고번호: </dt><dd style="display:inline;margin:0;">제2025-부천원미-1090호</dd></div>
+                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">문의: </dt><dd style="display:inline;margin:0;"><a href="mailto:${escapeHtml(BUSINESS_CONTACT_EMAIL)}" style="color:var(--app-text);">${escapeHtml(BUSINESS_CONTACT_EMAIL)}</a></dd></div>
+              </dl>
+            </section>
+          </article>`;
+  }
+
+  return `<div id="app-prerender-skeleton" style="min-height:100vh;min-height:100dvh;width:100%;background-color:var(--app-bg);color:var(--app-text);display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+        ${commonHeader}
+        <main id="app-prerender-info-body" style="flex:1;padding:32px 20px;box-sizing:border-box;">
+          ${mainBody}
+        </main>
+        ${commonFooter}
       </div>`;
 }
 
@@ -306,8 +522,13 @@ function buildNotFoundSsrShell(): string {
             홈으로 이동
           </a>
         </main>
-        <footer style="height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;padding:0 32px;box-sizing:border-box;">
-          <span style="font-size:11px;color:var(--app-text-muted);letter-spacing:0.08em;">eerum · Net to Dot Movement</span>
+        <footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
+          <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+            <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
+            <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+          </nav>
         </footer>
       </div>`;
 }
@@ -389,11 +610,13 @@ export async function renderSeoHtml({
   const cardPathSlug = cardPathMatch?.[1]?.toLowerCase() || '';
 
   const singleSegment = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  const isReservedSpaRoute = isRootPath === false && RESERVED_SPA_ROUTES.has(singleSegment);
+  const isPublicInfoRoute = !isRootPath && PUBLIC_INFO_ROUTES.has(singleSegment);
+  const isReservedSpaRoute = !isRootPath && RESERVED_SPA_ROUTES.has(singleSegment);
   const isSingleSlugCandidate =
     Boolean(singleSegment) &&
     !singleSegment.includes('/') &&
     !singleSegment.includes('.') &&
+    !PUBLIC_INFO_ROUTES.has(singleSegment) &&
     !RESERVED_SPA_ROUTES.has(singleSegment) &&
     !RESERVED_INFRA_ROUTES.has(singleSegment);
 
@@ -401,6 +624,30 @@ export async function renderSeoHtml({
     cardPathSlug ||
     (/^[a-z0-9_-]{1,100}$/.test(queryCardSlug) ? queryCardSlug : '') ||
     (isSingleSlugCandidate && /^[a-z0-9_-]{1,100}$/.test(singleSegment) ? singleSegment : '');
+
+  // 0. Public Informational & Policy Routes (/about, /privacy, /terms) -> 200 crawlable SSR HTML
+  if (isPublicInfoRoute && !customDomainHost) {
+    const infoRoute = singleSegment as PublicInfoRoute;
+    const meta = PUBLIC_INFO_SEO_META[infoRoute];
+    const canonicalUrl = `https://${cleanBaseDomain}/${infoRoute}`;
+    const pageOgAlt = `${meta.breadcrumbKo} — eerum 이룸`;
+
+    html = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(meta.titleKo)}</title>`);
+    html = replaceMetaContent(html, 'name', 'description', meta.descriptionKo);
+    html = replaceMetaContent(html, 'name', 'robots', 'index, follow');
+    html = replaceHreflangAlternates(html, canonicalUrl);
+    html = replaceOrRemoveCanonical(html, canonicalUrl);
+    html = replaceMetaContent(html, 'property', 'og:type', 'website');
+    html = replaceMetaContent(html, 'property', 'og:title', meta.titleKo);
+    html = replaceMetaContent(html, 'property', 'og:description', meta.descriptionKo);
+    html = replaceMetaContent(html, 'property', 'og:url', canonicalUrl);
+    html = replaceMetaContent(html, 'property', 'og:image:alt', pageOgAlt);
+    html = replaceMetaContent(html, 'name', 'twitter:title', meta.titleKo);
+    html = replaceMetaContent(html, 'name', 'twitter:description', meta.descriptionKo);
+    html = replaceJsonLd(html, buildInfoPageJsonLd(infoRoute, cleanBaseDomain));
+    html = replaceSsrContentShell(html, buildInfoPageSsrShell(infoRoute));
+    return { html, status: 200 };
+  }
 
   // 1. Resolve Public Card if target is a custom domain or public card slug
   if (customDomainHost || requestedSlug) {

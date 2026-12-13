@@ -540,7 +540,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
   }
 
   // =========================================================================
-  // 3. SERENITY VERTICAL LAYOUT (5:8 Quiet Luxury, vast negative space)
+  // 3. SERENITY VERTICAL LAYOUT (5:8 editorial portrait, generous negative space)
   // =========================================================================
   if (layout_type === 'serenity_vertical') {
     return (

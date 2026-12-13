@@ -323,8 +323,8 @@ export class CardExporter {
         <!-- CARD BACK -->
         <div class="absolute inset-0 w-full h-full p-6 sm:p-7 flex flex-col justify-between backface-hidden rotate-y-180 rounded-2xl overflow-hidden" style="background-color: ${selectedTheme.bg}; color: ${selectedTheme.text};">
           <div class="my-auto text-center space-y-2">
-            <h2 class="text-lg sm:text-xl font-semibold tracking-[0.14em] uppercase">${escapeHtmlText(data.backTitle || primaryOrg || 'GOGUMA KNOWLEDGE OFFICE')}</h2>
-            <p class="text-[10px] font-medium uppercase tracking-[0.24em]" style="color: ${selectedTheme.textSec};">${escapeHtmlText(data.backSubtitle || data.backTagline || 'KOREAN CENTER GLOBAL NETWORK')}</p>
+            <h2 class="text-lg sm:text-xl font-semibold tracking-[0.14em] uppercase">${escapeHtmlText(data.backTitle || primaryOrg || 'EERUM')}</h2>
+            <p class="text-[10px] font-medium uppercase tracking-[0.24em]" style="color: ${selectedTheme.textSec};">${escapeHtmlText(data.backSubtitle || data.backTagline || 'ON-DEVICE DIGITAL CARD')}</p>
           </div>
 
           <div class="pt-4 flex flex-col items-center text-center space-y-2" style="border-top: 1px solid ${selectedTheme.border};">

@@ -61,6 +61,8 @@ export interface AppHeaderProps {
   onOpenLegal?: (doc: LegalDocType) => void;
   onOpenReset: () => void;
   onShowToast: (msg: string) => void;
+  isPublicInfoPage?: boolean;
+  onNavigatePath?: (path: string) => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -98,6 +100,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenLegal,
   onOpenReset,
   onShowToast,
+  isPublicInfoPage = false,
+  onNavigatePath,
 }) => {
   const { t } = useLocale();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState<boolean>(false);
@@ -148,13 +152,27 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </span>
           </div>
         </>
-      ) : isLoggedOutLanding ? (
-        /* Minimal Unauthenticated Welcome Header: Theme Selector + Locale + About */
+      ) : isLoggedOutLanding || isPublicInfoPage ? (
+        /* Minimal Unauthenticated Welcome & Public Info Header: Theme Selector + Locale + About */
         <>
           <div className="flex items-center gap-2 header-full-nav">
-            <span className="text-sm font-black tracking-tight text-[var(--app-text)] select-none">
-              eerum
-            </span>
+            {onNavigatePath ? (
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePath('/');
+                }}
+                className="text-sm font-black tracking-tight text-[var(--app-text)] hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
+              >
+                eerum
+              </a>
+            ) : (
+              <span className="text-sm font-black tracking-tight text-[var(--app-text)] select-none">
+                eerum
+              </span>
+            )}
             <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--app-text-muted)]">
               {t.header.landingSubtitle}
             </span>
@@ -175,16 +193,35 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <span className="hidden sm:inline">{t.header.installAppShort}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              title={t.header.aboutFull}
-              aria-label={t.header.aboutShort}
-            >
-              <Compass className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">{t.header.aboutShort}</span>
-            </button>
+            {onNavigatePath ? (
+              <a
+                href={isPublicInfoPage ? '/' : '/about'}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePath(isPublicInfoPage ? '/' : '/about');
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={isPublicInfoPage ? t.common.back : t.header.aboutFull}
+                aria-label={isPublicInfoPage ? t.common.back : t.header.aboutShort}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  {isPublicInfoPage ? t.common.back : t.header.aboutShort}
+                </span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenAbout}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={t.header.aboutFull}
+                aria-label={t.header.aboutShort}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.header.aboutShort}</span>
+              </button>
+            )}
           </div>
         </>
       ) : (

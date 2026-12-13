@@ -1,5 +1,5 @@
 /**
- * Production Serverless Edge Worker for Korean Center Digital Card Studio
+ * Production Serverless Edge Worker for eerum Digital Business Card Platform
  * Configured as the single authoritative serverless entry point via wrangler.toml (main = "worker.ts").
  * Enforces Zero-Trust parameter binding on Cloudflare D1 with zero string concatenation,
  * SHA-256 ownerKey verification on public slug updates, and strict wallet sync isolation.

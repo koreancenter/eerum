@@ -160,6 +160,9 @@ export class CardSerializer {
       '',
       'api',
       'card',
+      'about',
+      'privacy',
+      'terms',
       'vault',
       'scan',
       'my-card',
@@ -388,3 +391,13 @@ export const resolveCardFromLocation = (cards: StoredCard[], fallbackCards: Stor
   CardSerializer.resolveFromLocation(cards, fallbackCards);
 export const sanitizeCardForVault = (sourceCard: StoredCard, overrides?: Partial<StoredCard>): StoredCard =>
   CardSerializer.sanitizeCardForVault(sourceCard, overrides);
+
+export function getPublicInfoRoute(pathname?: string): 'about' | 'privacy' | 'terms' | null {
+  const raw =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  const normalized = raw.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (normalized === 'about' || normalized === 'privacy' || normalized === 'terms') {
+    return normalized;
+  }
+  return null;
+}

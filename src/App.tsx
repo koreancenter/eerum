@@ -14,8 +14,13 @@ import { lazyWithRetry, LazyErrorBoundary } from './utils/lazyWithRetry';
 import {
   APP_BASE_DOMAIN,
   getCardShareUrl,
+  getPublicInfoRoute,
   sanitizeCardForVault,
 } from '@/utils/cardSerializer';
+import {
+  PUBLIC_INFO_SEO_META,
+  type PublicInfoRoute,
+} from './constants/publicInfoContent';
 import { DEFAULT_VAULT_CATEGORIES } from './utils/categories';
 import { useModalState } from './hooks/useModalState';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -70,6 +75,9 @@ const CardPersonalMemo = lazyWithRetry(() =>
 const PWAInstallModal = lazyWithRetry(() =>
   import('./components/PWAInstallModal').then((m) => ({ default: m.PWAInstallModal }))
 );
+const PublicInfoPage = lazyWithRetry(() =>
+  import('./components/PublicInfoPage').then((m) => ({ default: m.PublicInfoPage }))
+);
 
 export default function App() {
   const { locale, t } = useLocale();
@@ -87,6 +95,29 @@ export default function App() {
   const pwa = usePWAInstall();
   const [isPWAInstallOpen, setIsPWAInstallOpen] = useState<boolean>(false);
   const [swUpdateHandler, setSwUpdateHandler] = useState<(() => void) | null>(null);
+  const [publicInfoRoute, setPublicInfoRoute] = useState<PublicInfoRoute | null>(() =>
+    getPublicInfoRoute()
+  );
+
+  useEffect(() => {
+    const syncInfoRoute = () => setPublicInfoRoute(getPublicInfoRoute());
+    window.addEventListener('popstate', syncInfoRoute);
+    window.addEventListener('eerum:routechange', syncInfoRoute);
+    return () => {
+      window.removeEventListener('popstate', syncInfoRoute);
+      window.removeEventListener('eerum:routechange', syncInfoRoute);
+    };
+  }, []);
+
+  const navigateToPublicPath = useCallback((targetPath: string) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    setPublicInfoRoute(getPublicInfoRoute(targetPath));
+    window.dispatchEvent(new CustomEvent('eerum:routechange'));
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   useEffect(() => {
     const handleSwUpdate = (e: Event) => {
@@ -465,6 +496,7 @@ export default function App() {
   const {
     publicCard,
     isPublicExternalView,
+    isResolvingPublicRoute,
     isUnauthenticatedExternalVisitor,
     cleanPublicUrlToRoot,
   } = usePublicCardRoute({
@@ -683,6 +715,28 @@ export default function App() {
       return;
     }
 
+    if (publicInfoRoute) {
+      const meta = PUBLIC_INFO_SEO_META[publicInfoRoute];
+      const infoTitle = locale === 'en' ? meta.titleEn : meta.titleKo;
+      const infoDesc = locale === 'en' ? meta.descriptionEn : meta.descriptionKo;
+      const infoUrl = `https://${APP_BASE_DOMAIN}/${publicInfoRoute}`;
+      const infoOgAlt = `${locale === 'en' ? meta.breadcrumbEn : meta.breadcrumbKo} — ${locale === 'en' ? 'eerum' : 'eerum 이룸'}`;
+
+      document.title = infoTitle;
+      setMetaTag('name', 'description', infoDesc);
+      setMetaTag('property', 'og:type', 'website');
+      setMetaTag('property', 'og:title', infoTitle);
+      setMetaTag('property', 'og:description', infoDesc);
+      setMetaTag('property', 'og:url', infoUrl);
+      setMetaTag('property', 'og:image', defaultOgImage);
+      setMetaTag('property', 'og:image:alt', infoOgAlt);
+      setMetaTag('name', 'twitter:title', infoTitle);
+      setMetaTag('name', 'twitter:description', infoDesc);
+      setMetaTag('name', 'twitter:image', defaultOgImage);
+      setCanonical(infoUrl);
+      return;
+    }
+
     const defaultTitle =
       locale === 'en'
         ? 'eerum — Digital Business Card · QR & NFC · Private Vault'
@@ -709,7 +763,7 @@ export default function App() {
     setMetaTag('name', 'twitter:description', defaultDesc);
     setMetaTag('name', 'twitter:image', defaultOgImage);
     setCanonical(rootUrl);
-  }, [isPublicExternalView, resolvedPublicCard, locale]);
+  }, [isPublicExternalView, resolvedPublicCard, publicInfoRoute, locale]);
 
   const activeSampleVaultCard = React.useMemo(
     () =>
@@ -964,7 +1018,40 @@ export default function App() {
     cleanPublicUrlToRoot,
   ]);
 
+  const isExitGuardEnabled =
+    !publicInfoRoute &&
+    !isUnauthenticatedExternalVisitor &&
+    (pwa.isInstalled ||
+      isSamplePreview ||
+      Boolean(vault.activeAccount) ||
+      Boolean(vault.selectedVaultCardId) ||
+      isMemoOpen ||
+      isFlipped ||
+      modals.isSettingsOpen ||
+      modals.isAboutOpen ||
+      modals.isLegalOpen ||
+      modals.isCreateAccountOpen ||
+      modals.isEditorOpen ||
+      modals.isScanOpen ||
+      modals.isShareOpen ||
+      modals.isQrOpen ||
+      modals.isQuickQrOpen ||
+      modals.isNfcOpen ||
+      modals.isEmailSignatureOpen ||
+      modals.isPrintOpen ||
+      modals.isExportOpen ||
+      modals.isBackupOpen ||
+      modals.isSyncOpen ||
+      modals.isPinConfigOpen ||
+      modals.isBiometricsOpen ||
+      modals.isLazyPinOpen ||
+      modals.isResetOpen ||
+      modals.isImportContactsOpen ||
+      Boolean(modals.p2pReceiveRoomId) ||
+      isPWAInstallOpen);
+
   const { isExitConfirmOpen, handleStayInApp, handleConfirmExit } = useMobileBackNavigation({
+    enabled: isExitGuardEnabled,
     isStandalonePwa: pwa.isInstalled,
     onBackStep: handleMobileBackStep,
     onShowToast: showToast,
@@ -999,7 +1086,7 @@ export default function App() {
       : Boolean(vault.selectedVaultCardId) &&
         (Boolean(vault.selectedVaultCard) || (vault.isPinConfigured && vault.isLocked)));
   const isLoggedOutLanding =
-    !isPublicExternalView && !vault.activeAccount && !isSamplePreview;
+    !isPublicExternalView && !isResolvingPublicRoute && !vault.activeAccount && !isSamplePreview;
   const headerVaultCount = isSamplePreview ? sampleVaultCards.length : vault.vaultCards.length;
 
   return (
@@ -1060,19 +1147,41 @@ export default function App() {
           onOpenLegal={modals.openLegal}
           onOpenReset={modals.openReset}
           onShowToast={showToast}
+          isPublicInfoPage={Boolean(publicInfoRoute)}
+          onNavigatePath={navigateToPublicPath}
         />
 
         {/* Main Showcase Viewport */}
         <main
           className={`flex-1 flex flex-col items-center ${
-            isLoggedOutLanding
-              ? 'justify-center px-4 sm:px-6 py-4 sm:py-6'
-              : activeTab === 'vault' && !isVaultDetailActive && !isPublicExternalView
-                ? 'justify-start px-3 sm:px-4 py-2 sm:py-5'
-                : 'justify-center px-3 sm:px-4 py-2 sm:py-5'
+            publicInfoRoute
+              ? 'justify-start px-0 py-0'
+              : isLoggedOutLanding
+                ? 'justify-center px-4 sm:px-6 py-4 sm:py-6'
+                : activeTab === 'vault' && !isVaultDetailActive && !isPublicExternalView
+                  ? 'justify-start px-3 sm:px-4 py-2 sm:py-5'
+                  : 'justify-center px-3 sm:px-4 py-2 sm:py-5'
           } max-w-6xl mx-auto w-full min-w-0`}
         >
-          {isPublicExternalView && resolvedPublicCard ? (
+          {publicInfoRoute ? (
+            <LazyErrorBoundary resetKey={publicInfoRoute}>
+              <Suspense
+                fallback={<div className="w-full max-w-4xl mx-auto min-h-[320px]" aria-hidden="true" />}
+              >
+                <PublicInfoPage
+                  doc={publicInfoRoute}
+                  onNavigate={navigateToPublicPath}
+                  onStartApp={() => {
+                    navigateToPublicPath('/');
+                    if (!vault.activeAccount) {
+                      modals.openCreateAccount();
+                    }
+                  }}
+                  onShowToast={showToast}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
+          ) : isPublicExternalView && resolvedPublicCard ? (
             /* ================= PUBLIC SHARED CARD LANDING VIEW (/card/:slug) ================= */
             <div className="w-full flex flex-col items-center animate-in fade-in duration-300">
               <div className="w-full max-w-[540px] flex justify-center">
@@ -1144,6 +1253,11 @@ export default function App() {
                 </a>
               </div>
             </div>
+          ) : isResolvingPublicRoute ? (
+            <div
+              className="w-full max-w-[540px] aspect-[9/5] rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)]"
+              aria-hidden="true"
+            />
           ) : isLoggedOutLanding ? (
             /* ================= UNAUTHENTICATED LOCAL VAULT ENTRY / LOGIN SCREEN ================= */
             <WelcomeCard
@@ -1661,6 +1775,18 @@ export default function App() {
               >
                 eerum · Net to Dot Movement ↗
               </a>
+            ) : isLoggedOutLanding || publicInfoRoute ? (
+              <a
+                href="/about"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/about');
+                }}
+                className="text-[11px] font-mono tracking-[0.12em] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors py-1 px-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              >
+                eerum · Net to Dot Movement
+              </a>
             ) : (
               <button
                 type="button"
@@ -1675,23 +1801,69 @@ export default function App() {
               aria-label={t.footer.navAria}
               className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-[11px] text-[var(--app-text-muted)]"
             >
-              <button
-                type="button"
-                onClick={() => modals.openLegal('privacy')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              >
-                {t.footer.privacy}
-              </button>
-              <span aria-hidden="true" className="opacity-40 select-none">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={() => modals.openLegal('terms')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              >
-                {t.footer.terms}
-              </button>
+              {isLoggedOutLanding || publicInfoRoute || isUnauthenticatedExternalVisitor ? (
+                <>
+                  <a
+                    href="/about"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/about');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.header.aboutShort}
+                  </a>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/privacy');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.privacy}
+                  </a>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <a
+                    href="/terms"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/terms');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.terms}
+                  </a>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => modals.openLegal('privacy')}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.privacy}
+                  </button>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => modals.openLegal('terms')}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.terms}
+                  </button>
+                </>
+              )}
               <span aria-hidden="true" className="opacity-40 select-none">
                 ·
               </span>

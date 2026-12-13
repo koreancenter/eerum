@@ -123,12 +123,12 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
     );
   }
 
-  // Resolve clean Quiet Luxury Main Title & Sub-heading (legacy cleanup runs in normalizeStoredCards)
+  // Resolve clean back-face Main Title & Sub-heading (legacy cleanup runs in normalizeStoredCards)
   const mainTitle =
     (data.backTitle || '').trim() ||
     data.organization ||
     data.organizationKr ||
-    'GOGUMA KNOWLEDGE OFFICE';
+    'EERUM';
 
   const rawBackSubtitle = (data.backSubtitle || '').trim();
   const rawBackTagline = (data.backTagline || '').trim();
@@ -137,7 +137,7 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
       ? rawBackSubtitle
       : rawBackTagline && rawBackTagline.toLowerCase() !== mainTitle.trim().toLowerCase()
         ? rawBackTagline
-        : 'KOREAN CENTER GLOBAL NETWORK';
+        : '';
   const subHeading =
     rawSubHeading.trim().toLowerCase() !== mainTitle.trim().toLowerCase() ? rawSubHeading : '';
 

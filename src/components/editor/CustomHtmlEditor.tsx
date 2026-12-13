@@ -22,10 +22,10 @@ export const CLOUD_AI_QUIET_LUXURY_PROMPT = `너는 모노크롬 미니멀 브�
 아래의 명함 정보를 바탕으로, 간결하고 균형 잡힌 모노크롬 스타일의 디지털 명함 앞면 HTML 코드를 작성해 주세요.
 
 [명함 정보]
-- 회사/조직명: (예: 고구마 스튜디오)
+- 회사/조직명: (예: 이룸 디자인)
 - 이름 및 직함: (예: 홍길동 / 수석 디자이너)
 - 연락처: (예: 010-1234-5678 / contact@example.com)
-- 슬로건 또는 웹사이트: (예: goguma.app)
+- 슬로건 또는 웹사이트: (예: eerum.goguma.app)
 
 [엄격한 기술 및 디자인 제약 사항]
 1. 최상위 태그는 단 1개의 <div>로 감싸야 하며, <html>, <head>, <body> 태그는 절대 포함하지 마세요.
@@ -41,7 +41,7 @@ export const CLOUD_AI_QUIET_LUXURY_PROMPT_EN = `You are a UI/UX designer and fro
 Write clean HTML code for the front face of a minimalist, high-craft digital business card using the details below.
 
 [Card Details]
-- Organization: (e.g. Goguma Studio)
+- Organization: (e.g. eerum Design)
 - Name & Title: (e.g. Alex Kim / Principal Designer)
 - Contact: (e.g. +1 415-555-0192 / contact@example.com)
 - Slogan or Website: (e.g. eerum.goguma.app)
@@ -59,7 +59,7 @@ Write clean HTML code for the front face of a minimalist, high-craft digital bus
 export const DEFAULT_LUXURY_HTML_FRONT = `<div class="w-full h-full aspect-[1.586/1] bg-[#121214] text-[#F2F2F5] p-7 flex flex-col justify-between border border-white/10 rounded-2xl relative overflow-hidden font-sans select-none">
   <div class="flex justify-between items-start">
     <div>
-      <span class="text-[10px] tracking-[0.22em] text-zinc-400 uppercase font-mono block mb-1.5">GOGUMA KNOWLEDGE OFFICE</span>
+      <span class="text-[10px] tracking-[0.22em] text-zinc-400 uppercase font-mono block mb-1.5">EERUM NETWORK</span>
       <h2 class="text-xl font-semibold tracking-tight text-[#F4F4F6]">PARK, GIHONG</h2>
       <p class="text-xs text-zinc-400 font-normal mt-0.5">박기홍 · Principal Master</p>
     </div>
@@ -70,7 +70,7 @@ export const DEFAULT_LUXURY_HTML_FRONT = `<div class="w-full h-full aspect-[1.58
   <div class="space-y-2 border-t border-white/[0.08] pt-4">
     <div class="flex justify-between items-center text-[11px]">
       <span class="text-zinc-400 font-mono">OFFICE</span>
-      <span class="text-zinc-300">고구마 지식 관리실</span>
+      <span class="text-zinc-300">이룸 디지털 명함</span>
     </div>
     <div class="flex justify-between items-center text-[11px]">
       <span class="text-zinc-400 font-mono">TEL</span>
@@ -78,7 +78,7 @@ export const DEFAULT_LUXURY_HTML_FRONT = `<div class="w-full h-full aspect-[1.58
     </div>
     <div class="flex justify-between items-center text-[11px]">
       <span class="text-zinc-400 font-mono">MAIL</span>
-      <span class="text-zinc-400 font-mono">master@goguma.app</span>
+      <span class="text-zinc-400 font-mono">contact@eerum.goguma.app</span>
     </div>
   </div>
 </div>`;
@@ -87,8 +87,8 @@ export const DEFAULT_LUXURY_HTML_BACK = `<div class="w-full h-full aspect-[1.586
   <div class="w-12 h-12 rounded-full border border-white/10 flex items-center justify-center text-[#EAEAE6] font-serif text-base mb-3.5 bg-white/[0.02]">
     PG
   </div>
-  <h3 class="text-xs font-medium tracking-[0.2em] text-[#F2F2F5] uppercase font-sans">GOGUMA KNOWLEDGE OFFICE</h3>
-  <p class="text-[10px] tracking-[0.22em] uppercase text-zinc-400 mt-1.5 max-w-[260px] leading-relaxed">KOREAN CENTER GLOBAL NETWORK</p>
+  <h3 class="text-xs font-medium tracking-[0.2em] text-[#F2F2F5] uppercase font-sans">EERUM NETWORK</h3>
+  <p class="text-[10px] tracking-[0.22em] uppercase text-zinc-400 mt-1.5 max-w-[260px] leading-relaxed">ON-DEVICE DIGITAL CARD</p>
   <span class="mt-4 text-[10px] font-mono text-zinc-400 tracking-wider">
     eerum.goguma.app/card/master
   </span>
@@ -115,13 +115,13 @@ export const CustomHtmlEditor: React.FC<CustomHtmlEditorProps> = ({
     if (cardData.name || cardData.organizationKr || cardData.organization) {
       if (isEn) {
         promptText = promptText.replace(
-          '[Card Details]\n- Organization: (e.g. Goguma Studio)\n- Name & Title: (e.g. Alex Kim / Principal Designer)\n- Contact: (e.g. +1 415-555-0192 / contact@example.com)\n- Slogan or Website: (e.g. eerum.goguma.app)',
-          `[Card Details]\n- Organization: ${cardData.organization || cardData.organizationKr || 'Goguma Studio'}\n- Name & Title: ${cardData.name || 'Alex Kim'} / ${cardData.title || cardData.titleKr || 'Principal Designer'}\n- Contact: ${cardData.phone || '+1 415-555-0192'} / ${cardData.email || 'contact@goguma.app'}\n- Slogan or Website: ${cardData.website || 'eerum.goguma.app'}`
+          '[Card Details]\n- Organization: (e.g. eerum Design)\n- Name & Title: (e.g. Alex Kim / Principal Designer)\n- Contact: (e.g. +1 415-555-0192 / contact@example.com)\n- Slogan or Website: (e.g. eerum.goguma.app)',
+          `[Card Details]\n- Organization: ${cardData.organization || cardData.organizationKr || 'eerum Design'}\n- Name & Title: ${cardData.name || 'Alex Kim'} / ${cardData.title || cardData.titleKr || 'Principal Designer'}\n- Contact: ${cardData.phone || '+1 415-555-0192'} / ${cardData.email || 'contact@eerum.goguma.app'}\n- Slogan or Website: ${cardData.website || 'eerum.goguma.app'}`
         );
       } else {
         promptText = promptText.replace(
-          '[명함 정보]\n- 회사/조직명: (예: 고구마 스튜디오)\n- 이름 및 직함: (예: 홍길동 / 수석 디자이너)\n- 연락처: (예: 010-1234-5678 / contact@example.com)\n- 슬로건 또는 웹사이트: (예: goguma.app)',
-          `[명함 정보]\n- 회사/조직명: ${cardData.organizationKr || cardData.organization || '고구마 스튜디오'}\n- 이름 및 직함: ${cardData.name || '홍길동'} / ${cardData.titleKr || cardData.title || '수석 디자이너'}\n- 연락처: ${cardData.phone || '010-1234-5678'} / ${cardData.email || 'contact@goguma.app'}\n- 슬로건 또는 웹사이트: ${cardData.website || 'eerum.goguma.app'}`
+          '[명함 정보]\n- 회사/조직명: (예: 이룸 디자인)\n- 이름 및 직함: (예: 홍길동 / 수석 디자이너)\n- 연락처: (예: 010-1234-5678 / contact@example.com)\n- 슬로건 또는 웹사이트: (예: eerum.goguma.app)',
+          `[명함 정보]\n- 회사/조직명: ${cardData.organizationKr || cardData.organization || '이룸 디자인'}\n- 이름 및 직함: ${cardData.name || '홍길동'} / ${cardData.titleKr || cardData.title || '수석 디자이너'}\n- 연락처: ${cardData.phone || '010-1234-5678'} / ${cardData.email || 'contact@eerum.goguma.app'}\n- 슬로건 또는 웹사이트: ${cardData.website || 'eerum.goguma.app'}`
         );
       }
     }

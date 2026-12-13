@@ -243,13 +243,13 @@ function enrichCard(c: StoredCard): StoredCard {
       slug: 'master',
       ownerKey: c.ownerKey || c.owner_key || 'owner_master_sample',
       owner_key: c.ownerKey || c.owner_key || 'owner_master_sample',
-      customDomain: 'eerum.goguma.app/master',
+      customDomain: 'eerum.goguma.app/card/master',
       category: c.category || '글로벌 네트워크',
       theme: c.theme || 'pure_white',
       data: {
         ...CARD_DATA,
-        website: 'https://eerum.goguma.app/master',
-        websiteDisplay: 'eerum.goguma.app/master'
+        website: 'https://eerum.goguma.app/card/master',
+        websiteDisplay: 'eerum.goguma.app/card/master'
       }
     };
   }

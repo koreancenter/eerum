@@ -2,6 +2,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Copy, Check, ExternalLink, Mail, Globe } from 'lucide-react';
 import type { LegalDocType } from './LegalModal';
 import { useLocale } from '../hooks/useLocale';
+import {
+  CONTACT_EMAIL,
+  CORE_FEATURES_EN,
+  CORE_FEATURES_KO,
+  DEVELOPED_APPS,
+  NET_TO_DOT_ABSTRACT_URL,
+  NET_TO_DOT_HOME_URL,
+  RELATED_NETWORK_SITES,
+} from '../constants/publicInfoContent';
 
 export type AboutTab = 'philosophy' | 'features' | 'notes' | 'contact';
 
@@ -12,139 +21,6 @@ export interface AboutModalProps {
   onOpenLegal?: (doc: LegalDocType) => void;
   onShowToast?: (msg: string) => void;
 }
-
-const NET_TO_DOT_ABSTRACT_URL = 'https://nettodot.org/pages/chapter01/abstract';
-const NET_TO_DOT_HOME_URL = 'https://nettodot.org';
-const CONTACT_EMAIL = 'dot@nettodot.org';
-
-const CORE_FEATURES_KO = [
-  {
-    lead: '무가입 즉시 생성',
-    detail: '이메일이나 비밀번호 없이 접속 즉시 디지털 명함 제작',
-  },
-  {
-    lead: '3-in-1 하이브리드 명함',
-    detail: '미니멀 타이포그래피, 실물 명함 양면 스캔, 커스텀 HTML/Tailwind 명함 지원',
-  },
-  {
-    lead: '온디바이스 보안',
-    detail: '4자리 PIN 및 WebAuthn 생체인증 기반 로컬 암호화 보관함',
-  },
-  {
-    lead: '오프라인·실물 연계',
-    detail: '오프라인 QR 코드, .vcf 연락처 저장, 재단선 포함 벡터 인쇄 시트 및 암호화 백업',
-  },
-];
-
-interface DirectoryLink {
-  titleKo: string;
-  titleEn: string;
-  url: string;
-  domain: string;
-}
-
-const DEVELOPED_APPS: DirectoryLink[] = [
-  {
-    titleKo: 'K-Design.md',
-    titleEn: 'K-Design.md',
-    url: 'https://kdesign.koreancenter.net',
-    domain: 'kdesign.koreancenter.net',
-  },
-  {
-    titleKo: 'AI Podium',
-    titleEn: 'AI Podium',
-    url: 'https://aipodium.net',
-    domain: 'aipodium.net',
-  },
-  {
-    titleKo: 'AI 앱 기획',
-    titleEn: 'AI App Studio',
-    url: 'https://goguma.app',
-    domain: 'goguma.app',
-  },
-  {
-    titleKo: 'AI 슬라이드',
-    titleEn: 'AI Slide',
-    url: 'https://vibeslide.goguma.app',
-    domain: 'vibeslide.goguma.app',
-  },
-  {
-    titleKo: 'AI 자산관리',
-    titleEn: 'AI Vault',
-    url: 'https://vibevault.goguma.app',
-    domain: 'vibevault.goguma.app',
-  },
-  {
-    titleKo: 'AI 일정관리',
-    titleEn: 'AI Calendar',
-    url: 'https://vibecalendar.goguma.app',
-    domain: 'vibecalendar.goguma.app',
-  },
-];
-
-const RELATED_NETWORK_SITES: DirectoryLink[] = [
-  {
-    titleKo: 'Net-to-Dot Movement',
-    titleEn: 'Net-to-Dot Movement',
-    url: 'https://nettodot.org',
-    domain: 'nettodot.org',
-  },
-  {
-    titleKo: '한국센터글로벌네트워크',
-    titleEn: 'Korean Center Global Network',
-    url: 'https://koreancenter.net',
-    domain: 'koreancenter.net',
-  },
-  {
-    titleKo: 'Global K-Edu Community',
-    titleEn: 'Global K-Edu Community',
-    url: 'https://kedu.koreancenter.net',
-    domain: 'kedu.koreancenter.net',
-  },
-  {
-    titleKo: '인도네시아센터',
-    titleEn: 'Indonesia Center',
-    url: 'https://indonesiacenter.net',
-    domain: 'indonesiacenter.net',
-  },
-  {
-    titleKo: '인도네시아 창업지원센터',
-    titleEn: 'Indonesia Startup & Visa Center',
-    url: 'https://visas.indonesiacenter.net',
-    domain: 'visas.indonesiacenter.net',
-  },
-  {
-    titleKo: '인도네시아 언어 연수',
-    titleEn: 'Indonesia BIPA Language Program',
-    url: 'https://bipa.indonesiacenter.net',
-    domain: 'bipa.indonesiacenter.net',
-  },
-  {
-    titleKo: '인도네시아 기업 연수',
-    titleEn: 'Indonesia Corporate Retreat',
-    url: 'https://retreat.indonesiacenter.net',
-    domain: 'retreat.indonesiacenter.net',
-  },
-];
-
-const CORE_FEATURES_EN = [
-  {
-    lead: 'Instant Creation, No Sign-Up',
-    detail: 'Create and share digital business cards immediately without email or passwords',
-  },
-  {
-    lead: '3-in-1 Hybrid Studio',
-    detail: 'Minimal typography presets, dual-sided physical card scan, and custom HTML/Tailwind cards',
-  },
-  {
-    lead: 'On-Device Security',
-    detail: 'Local encrypted vault secured with a 4-digit PIN and WebAuthn biometrics',
-  },
-  {
-    lead: 'Offline & Physical Ready',
-    detail: 'Offline QR passes, .vcf vCard export, 300 DPI print sheets with crop marks, and encrypted backups',
-  },
-];
 
 export const AboutModal: React.FC<AboutModalProps> = ({
   isOpen,

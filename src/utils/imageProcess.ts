@@ -1,5 +1,5 @@
 /**
- * Image Processing Utilities for Digital Business Card Studio
+ * Image Processing Utilities for eerum Digital Business Cards
  * Handles Base64 conversion, aspect ratio scaling, high-quality canvas cropping,
  * and high-efficiency WebP/JPEG compression completely on the client side.
  */

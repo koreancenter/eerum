@@ -221,8 +221,14 @@
             </article>
           </section>
         </main>
-        <footer style="height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;padding:0 32px;box-sizing:border-box;">
-          <span style="font-size:11px;color:var(--app-text-muted);letter-spacing:0.08em;font-weight:400;">eerum · Net to Dot Movement</span>
+        <footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 32px;box-sizing:border-box;">
+          <a href="/about" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;font-weight:400;">eerum · Net to Dot Movement</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개 · 가이드</a>
+            <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
+            <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+            <a href="/card/master" style="color:var(--app-text-muted);text-decoration:none;">샘플 명함</a>
+          </nav>
         </footer>
       </div>
       <!-- SSR_CONTENT_END -->

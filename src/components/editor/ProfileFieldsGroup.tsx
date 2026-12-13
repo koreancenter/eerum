@@ -71,7 +71,7 @@ export const ProfileFieldsGroup: React.FC<ProfileFieldsGroupProps> = ({
               type="text"
               value={formData.organizationKr || formData.organization || ''}
               onChange={(e) => onChangeField('organizationKr', e.target.value)}
-              placeholder={isEn ? 'Goguma Knowledge Office' : '고구마 지식 관리실'}
+              placeholder={isEn ? 'Korean Center Global Network' : '한국센터글로벌네트워크'}
               className={EDITOR_INPUT_CLASS}
             />
           </div>
@@ -236,7 +236,7 @@ export const ProfileFieldsGroup: React.FC<ProfileFieldsGroupProps> = ({
               type="text"
               value={formData.organizationKr}
               onChange={(e) => onChangeField('organizationKr', e.target.value)}
-              placeholder={isEn ? 'Goguma Knowledge Office' : '고구마 지식 관리실'}
+              placeholder={isEn ? 'Korean Center Global Network' : '한국센터글로벌네트워크'}
               className={EDITOR_INPUT_CLASS}
             />
           </div>
@@ -248,7 +248,7 @@ export const ProfileFieldsGroup: React.FC<ProfileFieldsGroupProps> = ({
               type="text"
               value={formData.organization}
               onChange={(e) => onChangeField('organization', e.target.value)}
-              placeholder="GOGUMA KNOWLEDGE OFFICE"
+              placeholder="KOREAN CENTER GLOBAL NETWORK"
               className={EDITOR_INPUT_CLASS}
             />
           </div>

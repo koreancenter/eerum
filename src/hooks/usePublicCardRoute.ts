@@ -40,6 +40,9 @@ export function usePublicCardRoute({
   // External Public Shared Landing State (strictly isolated from internal studio & vault views)
   const [publicCard, setPublicCard] = useState<StoredCard | null>(null);
   const [isPublicExternalView, setIsPublicExternalView] = useState<boolean>(false);
+  const [isResolvingPublicRoute, setIsResolvingPublicRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? isPublicSlugRoute() : false
+  );
 
   const callbacksRef = useRef({
     showToast,
@@ -65,6 +68,7 @@ export function usePublicCardRoute({
     }
     setPublicCard(null);
     setIsPublicExternalView(false);
+    setIsResolvingPublicRoute(false);
   }, []);
 
   // 1. URL Sync & P2P Pairing Detection (Cross-device anonymous wallet)
@@ -132,6 +136,7 @@ export function usePublicCardRoute({
       if (!isPublicSlugRoute()) {
         setPublicCard(null);
         setIsPublicExternalView(false);
+        setIsResolvingPublicRoute(false);
         return;
       }
 
@@ -140,10 +145,12 @@ export function usePublicCardRoute({
       if (localOwnedMatch) {
         setPublicCard(null);
         setIsPublicExternalView(false);
+        setIsResolvingPublicRoute(false);
         callbacksRef.current.onResolveOwnedMyCard(localOwnedMatch.id);
         return;
       }
 
+      setIsResolvingPublicRoute(true);
       const slug = getRouteSlug();
       const hostname = window.location.hostname.toLowerCase();
       const customDomainParam = !isPlatformHost(hostname) ? normalizeDomain(hostname) : null;
@@ -154,65 +161,82 @@ export function usePublicCardRoute({
           ? `/api/cards?slug=${encodeURIComponent(slug)}`
           : null;
 
-      import('../constants/sampleCards').then(({ INITIAL_CARDS }) => {
-        const sampleFallback = resolvePublicRouteCard([], INITIAL_CARDS);
+      import('../constants/sampleCards')
+        .then(({ INITIAL_CARDS }) => {
+          const sampleFallback = resolvePublicRouteCard([], INITIAL_CARDS);
 
-        if (!endpoint) {
-          if (sampleFallback) {
-            setPublicCard(sampleFallback);
-            setIsPublicExternalView(true);
-            callbacksRef.current.onResetFlip();
-          }
-          return;
-        }
-
-        fetch(endpoint)
-          .then((res) => (res.ok ? res.json() : null))
-          .then((payload) => {
-            const remoteCard: StoredCard | null = payload?.card || sampleFallback || null;
-            if (!remoteCard) return;
-
-            const currentMyCards = loadUserCards().filter((c) => c.isMyCard);
-            const isOwnedByLocalUser = currentMyCards.some(
-              (c) =>
-                c.id === remoteCard.id ||
-                (Boolean(remoteCard.owner_key) && c.owner_key === remoteCard.owner_key)
-            );
-
-            if (isOwnedByLocalUser) {
-              const owned =
-                currentMyCards.find(
-                  (c) =>
-                    c.id === remoteCard.id ||
-                    (Boolean(remoteCard.owner_key) && c.owner_key === remoteCard.owner_key)
-                ) || currentMyCards[0];
-              setPublicCard(null);
-              setIsPublicExternalView(false);
-              callbacksRef.current.onResolveOwnedMyCard(owned?.id);
-            } else {
-              setPublicCard(remoteCard);
-              setIsPublicExternalView(true);
-              callbacksRef.current.onResetFlip();
-            }
-          })
-          .catch(() => {
+          if (!endpoint) {
             if (sampleFallback) {
               setPublicCard(sampleFallback);
               setIsPublicExternalView(true);
               callbacksRef.current.onResetFlip();
             }
-          });
-      });
+            setIsResolvingPublicRoute(false);
+            return;
+          }
+
+          fetch(endpoint)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((payload) => {
+              const remoteCard: StoredCard | null = payload?.card || sampleFallback || null;
+              if (!remoteCard) {
+                setIsResolvingPublicRoute(false);
+                return;
+              }
+
+              const currentMyCards = loadUserCards().filter((c) => c.isMyCard);
+              const isOwnedByLocalUser = currentMyCards.some(
+                (c) =>
+                  c.id === remoteCard.id ||
+                  (Boolean(remoteCard.owner_key) && c.owner_key === remoteCard.owner_key)
+              );
+
+              if (isOwnedByLocalUser) {
+                const owned =
+                  currentMyCards.find(
+                    (c) =>
+                      c.id === remoteCard.id ||
+                      (Boolean(remoteCard.owner_key) && c.owner_key === remoteCard.owner_key)
+                  ) || currentMyCards[0];
+                setPublicCard(null);
+                setIsPublicExternalView(false);
+                setIsResolvingPublicRoute(false);
+                callbacksRef.current.onResolveOwnedMyCard(owned?.id);
+              } else {
+                setPublicCard(remoteCard);
+                setIsPublicExternalView(true);
+                setIsResolvingPublicRoute(false);
+                callbacksRef.current.onResetFlip();
+              }
+            })
+            .catch(() => {
+              if (sampleFallback) {
+                setPublicCard(sampleFallback);
+                setIsPublicExternalView(true);
+                callbacksRef.current.onResetFlip();
+              }
+              setIsResolvingPublicRoute(false);
+            });
+        })
+        .catch(() => {
+          setIsResolvingPublicRoute(false);
+        });
     } catch (e) {
       console.error('URL routing error', e);
+      setIsResolvingPublicRoute(false);
     }
   }, []);
 
   useEffect(() => {
     evaluatePublicRoute(false);
     const handlePopState = () => evaluatePublicRoute(true);
+    const handleRouteChange = () => evaluatePublicRoute(false);
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('eerum:routechange', handleRouteChange);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('eerum:routechange', handleRouteChange);
+    };
   }, [evaluatePublicRoute]);
 
   // Strict visitor classification:
@@ -226,6 +250,7 @@ export function usePublicCardRoute({
   return {
     publicCard,
     isPublicExternalView,
+    isResolvingPublicRoute,
     isUnauthenticatedExternalVisitor,
     cleanPublicUrlToRoot,
   };
