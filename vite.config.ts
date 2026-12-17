@@ -1,8 +1,54 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+interface ViteServerWithClientEnv {
+  config?: { root?: string };
+  environments?: {
+    client?: {
+      depsOptimizer?: {
+        metadata?: {
+          browserHash?: string;
+          optimized?: Record<string, { browserHash?: string } | undefined>;
+        };
+      };
+    };
+  };
+  middlewares: {
+    use: (
+      route: string,
+      handler: (
+        req: unknown,
+        res: { setHeader: (k: string, v: string) => void; end: (body: string) => void }
+      ) => void
+    ) => void;
+  };
+}
+
+function readCurrentViteDepHash(
+  rootDir: string,
+  server?: ViteServerWithClientEnv
+): string | null {
+  const clientMeta = server?.environments?.client?.depsOptimizer?.metadata;
+  const liveReactHash = clientMeta?.optimized?.react?.browserHash;
+  if (typeof liveReactHash === 'string' && liveReactHash) {
+    return liveReactHash;
+  }
+  if (typeof clientMeta?.browserHash === 'string' && clientMeta.browserHash) {
+    return clientMeta.browserHash;
+  }
+  try {
+    const metaPath = path.join(rootDir, 'node_modules/.vite/deps/_metadata.json');
+    if (!fs.existsSync(metaPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(metaPath, 'utf8')) as { browserHash?: unknown };
+    return typeof parsed.browserHash === 'string' && parsed.browserHash ? parsed.browserHash : null;
+  } catch {
+    return null;
+  }
+}
 
 const DEV_HMR_SHIM_SCRIPT = `<script data-dev-hmr-shim>
       (function () {
@@ -99,6 +145,8 @@ const DEV_HMR_SHIM_SCRIPT = `<script data-dev-hmr-shim>
     </script>`;
 
 export default defineConfig(({ mode }) => {
+  const devServerBootId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
   return {
     define: {
       'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
@@ -109,26 +157,32 @@ export default defineConfig(({ mode }) => {
       {
         name: 'inject-dev-hmr-shim',
         apply: 'serve',
+        configureServer(server) {
+          const typedServer = server as unknown as ViteServerWithClientEnv;
+          server.middlewares.use('/__vite_dev_state', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.end(
+              JSON.stringify({
+                bootId: devServerBootId,
+                depHash: readCurrentViteDepHash(server.config.root, typedServer),
+              })
+            );
+          });
+        },
         transformIndexHtml: {
           order: 'pre',
-          handler(html) {
+          handler(html, ctx) {
             if (mode !== 'development') return html;
+            const typedServer = ctx.server as unknown as ViteServerWithClientEnv | undefined;
+            const bootPayload = JSON.stringify({
+              bootId: devServerBootId,
+              depHash: readCurrentViteDepHash(import.meta.dirname, typedServer),
+            });
+            const bootScript = `<script data-dev-boot-state>window.__VITE_DEV_BOOT__=${bootPayload};</script>`;
             return html.replace(
               '<meta name="theme-color"',
-              `${DEV_HMR_SHIM_SCRIPT}\n    <meta name="theme-color"`
-            );
-          },
-        },
-      },
-      {
-        name: 'optimize-html-build',
-        apply: 'build',
-        transformIndexHtml: {
-          order: 'post',
-          handler(html) {
-            return html.replace(
-              /<link rel="stylesheet"([^>]*href="\/assets\/[^"]+\.css"[^>]*)>/gi,
-              '<link rel="preload" as="style"$1><link rel="stylesheet"$1 media="print" onload="this.media=\'all\'" data-app-css><noscript><link rel="stylesheet"$1></noscript>'
+              `${DEV_HMR_SHIM_SCRIPT}\n    ${bootScript}\n    <meta name="theme-color"`
             );
           },
         },
@@ -138,9 +192,9 @@ export default defineConfig(({ mode }) => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'eerum — Digital Business Card',
+          name: 'eerum 이룸 — 디지털 명함 · 명함 보관함',
           short_name: 'eerum',
-          description: 'Local-first, on-device encrypted digital business card studio with instant QR/NFC sharing, P2P sync, and 300 DPI print export.',
+          description: '가입 없이 바로 만드는 온디바이스 디지털 명함 이룸. 오프라인 QR·NFC 공유, PIN·생체인증 암호화 보관함, 300 DPI 인쇄용 PDF 제작.',
           theme_color: '#0A0A0B',
           background_color: '#0A0A0B',
           display: 'standalone',
@@ -188,6 +242,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/og-card.png'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -220,8 +275,7 @@ export default defineConfig(({ mode }) => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
     ],
@@ -238,7 +292,6 @@ export default defineConfig(({ mode }) => {
         'react-dom/client',
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
-        'framer-motion',
         'lucide-react',
         'dompurify',
         'qrcode',

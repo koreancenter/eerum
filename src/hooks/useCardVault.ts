@@ -9,6 +9,7 @@ import {
 } from '../utils/initialCards';
 import { generateOwnerKey } from '../utils/ownerKey';
 import { isLazyPinPromptEligible } from '../utils/pinLock';
+import { verifyBiometric } from '../utils/biometrics';
 import { APP_BASE_DOMAIN, sanitizeCardForVault } from '@/utils/cardSerializer';
 import { loadVaultCategories } from '../utils/categories';
 import {
@@ -84,7 +85,6 @@ export interface UseCardVaultOptions {
   setActiveTab: React.Dispatch<React.SetStateAction<ActiveTab>>;
   setIsSamplePreview: React.Dispatch<React.SetStateAction<boolean>>;
   setIsFlipped: React.Dispatch<React.SetStateAction<boolean>>;
-  setShowWelcomeIntro: React.Dispatch<React.SetStateAction<boolean>>;
   onCleanPublicRoute: () => void;
   preferredNewCardTheme?: CardTheme;
 }
@@ -96,7 +96,6 @@ export function useCardVault({
   setActiveTab,
   setIsSamplePreview,
   setIsFlipped,
-  setShowWelcomeIntro,
   onCleanPublicRoute,
   preferredNewCardTheme,
 }: UseCardVaultOptions) {
@@ -209,7 +208,6 @@ export function useCardVault({
   // Optional Biometric Unlock handler with automatic cryptographic vault rehydration
   const handleBiometricUnlock = useCallback(async () => {
     if (!activeAccountId) return;
-    const { verifyBiometric } = await import('../utils/biometrics');
     const res = await verifyBiometric(activeAccountId);
     if (res.success) {
       unlockApp(activeAccountId);
@@ -235,7 +233,6 @@ export function useCardVault({
       setShowOnboardingImportPrompt(false);
       setIsSamplePreview(false);
       setIsFlipped(false);
-      setShowWelcomeIntro(false);
       setActiveTab(myList.length === 0 && hydratedCards.length > 0 ? 'vault' : 'my-card');
       rawRefreshPinStatus(account.id);
       unlockApp(account.id);
@@ -244,7 +241,6 @@ export function useCardVault({
       clearScheduledAutoBackup,
       setIsSamplePreview,
       setIsFlipped,
-      setShowWelcomeIntro,
       setActiveTab,
       rawRefreshPinStatus,
       unlockApp,
@@ -305,7 +301,6 @@ export function useCardVault({
     setIsSamplePreview(false);
     setIsFlipped(false);
     setActiveTab('my-card');
-    setShowWelcomeIntro(true);
     rawRefreshPinStatus(null);
     showToast(getTranslations().toasts.accountSignedOut);
   }, [
@@ -314,7 +309,6 @@ export function useCardVault({
     setIsSamplePreview,
     setIsFlipped,
     setActiveTab,
-    setShowWelcomeIntro,
     rawRefreshPinStatus,
     showToast,
   ]);
@@ -340,7 +334,6 @@ export function useCardVault({
         setIsSamplePreview(false);
         setIsFlipped(false);
         setActiveTab('my-card');
-        setShowWelcomeIntro(true);
         rawRefreshPinStatus(null);
       }
 
@@ -354,7 +347,6 @@ export function useCardVault({
       setIsSamplePreview,
       setIsFlipped,
       setActiveTab,
-      setShowWelcomeIntro,
       rawRefreshPinStatus,
       showToast,
     ]
@@ -540,7 +532,6 @@ export function useCardVault({
       modals.openCreateAccount();
       return;
     }
-    setShowWelcomeIntro(false);
     setIsSamplePreview(false);
     requireUnlock(() => {
       const defaultSlug = `card-${String(Date.now()).slice(-4)}`;
@@ -624,7 +615,6 @@ export function useCardVault({
   }, [
     activeAccountId,
     modals.openCreateAccount,
-    setShowWelcomeIntro,
     setIsSamplePreview,
     requireUnlock,
     myCards,
@@ -632,77 +622,6 @@ export function useCardVault({
     preferredNewCardTheme,
     modals.openEditor,
   ]);
-
-  // Create New Third-Party Vault Card via Full Editor (`isMyCard: false` — never overwrites My Card)
-  const handleOpenCreateVaultCardModal = useCallback(() => {
-    requireUnlock(() => {
-      const recentThemePref = getMostRecentCardTheme();
-      const newVaultTemplate: StoredCard = {
-        id: `vault-card-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        isMyCard: false,
-        isDefault: false,
-        theme: recentThemePref?.theme || 'pure_white',
-        layout_type: 'editorial_minimal',
-        card_features: {
-          show_en_name: true,
-          show_sub_org: true,
-          show_address: true,
-          monogram_text: '',
-          ...(recentThemePref?.customBgColor
-            ? { custom_bg_color: recentThemePref.customBgColor }
-            : {}),
-        },
-        category: 'VIP 파트너',
-        createdAt: new Date().toISOString().split('T')[0],
-        notes: '',
-        details: {
-          en_name: '',
-          sub_org: '',
-          address: '',
-          address_en: '',
-          slogan: '',
-          show_address: true,
-          show_en_name: true,
-        },
-        data: {
-          organization: '',
-          organizationKr: '',
-          subOrg: '',
-          name: '',
-          nameEn: '',
-          nameKr: '',
-          title: '',
-          titleKr: '',
-          phone: '',
-          phoneRaw: '',
-          whatsappUrl: '',
-          email: '',
-          website: '',
-          websiteDisplay: '',
-          addressLines: [],
-          addressKr: '',
-          address_en: '',
-          addressEn: '',
-          details: {
-            en_name: '',
-            sub_org: '',
-            address: '',
-            address_en: '',
-            slogan: '',
-            show_address: true,
-            show_en_name: true,
-          },
-          googleMapsUrl: '',
-          naverMapsUrl: '',
-          backTitle: '',
-          backSubtitle: '',
-          backTagline: '',
-          backHqAddress: '',
-        },
-      };
-      modals.openEditor(newVaultTemplate, true);
-    });
-  }, [requireUnlock, modals.openEditor]);
 
   // Bulk import contacts into the Vault
   const handleImportCards = useCallback(
@@ -970,7 +889,6 @@ export function useCardVault({
     setCardPendingDelete(null);
     setShowOnboardingImportPrompt(false);
     setIsSamplePreview(false);
-    setShowWelcomeIntro(true);
     setActiveTab('my-card');
     rawRefreshPinStatus(null);
     unlockApp(null);
@@ -979,7 +897,6 @@ export function useCardVault({
     clearScheduledAutoBackup,
     onCleanPublicRoute,
     setIsSamplePreview,
-    setShowWelcomeIntro,
     setActiveTab,
     rawRefreshPinStatus,
     unlockApp,
@@ -1254,9 +1171,6 @@ export function useCardVault({
         setCardPendingDelete(null);
         setIsSamplePreview(false);
         setIsFlipped(false);
-        if (restoredMyCards.length > 0) {
-          setShowWelcomeIntro(false);
-        }
 
         const tr = getTranslations();
         if (mode === 'replace') {
@@ -1287,7 +1201,6 @@ export function useCardVault({
       saveStoredCards,
       setIsSamplePreview,
       setIsFlipped,
-      setShowWelcomeIntro,
       showToast,
     ]
   );
@@ -1324,7 +1237,6 @@ export function useCardVault({
     handleBiometricUnlock,
     handleSelectMyCard,
     handleOpenCreateModal,
-    handleOpenCreateVaultCardModal,
     handleImportCards,
     handleRegisterSharedCardToVault,
     handleSaveCard,

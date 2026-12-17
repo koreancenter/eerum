@@ -121,6 +121,17 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
     }
   }, [isOpen, mode, triggerBiometricUnlock]);
 
+  useEffect(() => {
+    if (!isOpen || !allowCancel || !onClose) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isOpen, allowCancel, onClose]);
+
   const triggerError = (msg: string) => {
     setIsError(true);
     setErrorMessage(msg);
@@ -298,8 +309,16 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200">
-      <div 
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200"
+      onClick={() => {
+        if (allowCancel && onClose) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pin-lock-modal-title"
         className="relative w-full max-w-xs sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-[var(--app-shadow)] p-5 sm:p-7 flex flex-col items-center"
         onClick={(e) => e.stopPropagation()}
       >
@@ -324,7 +343,10 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         )}
 
         {/* Header Text */}
-        <h3 className="text-lg font-bold text-[var(--app-text)] mb-1 tracking-tight text-center mt-1">
+        <h3
+          id="pin-lock-modal-title"
+          className="text-lg font-bold text-[var(--app-text)] mb-1 tracking-tight text-center mt-1"
+        >
           {title}
         </h3>
         <p className="text-xs text-[var(--app-text-muted)] mb-5 text-center max-w-[240px] leading-relaxed">
@@ -334,7 +356,8 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         {/* Biometric Quick Unlock Button (In Unlock Mode) */}
         {mode === 'unlock' && biometricSupported && biometricRegistered && (
           isBiometricThresholdExpired() ? (
-            <div 
+            <button
+              type="button"
               onClick={() =>
                 triggerError(
                   isEn
@@ -342,23 +365,23 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
                     : '보안 임계치 초과: 7일간 PIN 미입력으로 생체 인증이 만료되었습니다. 4자리 PIN을 입력하세요.'
                 )
               }
-              className="w-full mb-5 py-2 px-3 rounded-2xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] text-xs flex items-center justify-between cursor-pointer hover:opacity-90 transition-all shadow-sm"
+              className="w-full min-h-[44px] mb-5 py-2 px-3 rounded-2xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] text-xs flex items-center justify-between gap-2 cursor-pointer hover:opacity-90 transition-all shadow-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={
                 isEn
                   ? 'Biometrics disabled after 7 days without PIN entry. Please enter your 4-digit PIN.'
                   : '7일 이상 PIN을 입력하지 않아 생체 인증이 무효화되었습니다. 4자리 PIN을 입력해 주세요.'
               }
             >
-              <div className="flex items-center gap-2">
+              <span className="flex items-center gap-2 min-w-0">
                 <Fingerprint className="w-4 h-4 text-[var(--app-text-muted)] shrink-0" />
                 <span className="text-[11px] font-medium leading-tight">
                   {isEn ? '7-day expiry: PIN required' : '7일 만료: PIN으로 재인증 필요'}
                 </span>
-              </div>
+              </span>
               <span className="text-[10px] font-bold text-[var(--app-text)] underline underline-offset-2 shrink-0">
                 {isEn ? 'Enter PIN' : 'PIN 입력'}
               </span>
-            </div>
+            </button>
           ) : (
             <button
               type="button"

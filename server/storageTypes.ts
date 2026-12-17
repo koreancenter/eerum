@@ -1,5 +1,5 @@
 import type { CardCreationMode, CardData, CardTheme, StoredCard } from '../src/types/card.ts';
-import { sanitizeExternalUrl } from '../src/utils/sanitizeUrl.ts';
+import { sanitizeExternalUrl, sanitizeSafeImageSrc } from '../src/utils/sanitizeUrl.ts';
 
 export interface D1PreparedStatementLike {
   bind: (...values: Array<string | number | null>) => D1PreparedStatementLike;
@@ -137,6 +137,15 @@ export function sanitizeCardDataForStorage(rawData: unknown): CardData {
       ? sanitizeExternalUrl(base.naverMapsUrl)
       : '';
 
+  const safeWhatsappUrl =
+    typeof base.whatsappUrl === 'string' && base.whatsappUrl
+      ? sanitizeExternalUrl(base.whatsappUrl)
+      : '';
+  const safeLinkedinUrl =
+    typeof base.linkedinUrl === 'string' && base.linkedinUrl
+      ? sanitizeExternalUrl(base.linkedinUrl)
+      : undefined;
+
   return {
     organization: typeof base.organization === 'string' ? base.organization : '',
     organizationKr: typeof base.organizationKr === 'string' ? base.organizationKr : '',
@@ -148,8 +157,8 @@ export function sanitizeCardDataForStorage(rawData: unknown): CardData {
     titleKr: typeof base.titleKr === 'string' ? base.titleKr : '',
     phone: typeof base.phone === 'string' ? base.phone : '',
     phoneRaw: typeof base.phoneRaw === 'string' ? base.phoneRaw : '',
-    whatsappUrl: typeof base.whatsappUrl === 'string' ? base.whatsappUrl : '',
-    linkedinUrl: typeof base.linkedinUrl === 'string' ? base.linkedinUrl : undefined,
+    whatsappUrl: safeWhatsappUrl,
+    linkedinUrl: safeLinkedinUrl,
     email: typeof base.email === 'string' ? base.email : '',
     website: safeWebsite,
     websiteDisplay: safeWebsiteDisplay,
@@ -170,25 +179,45 @@ export function sanitizeCardDataForStorage(rawData: unknown): CardData {
   };
 }
 
-export function buildUpsertInputFromPayload(
-  payload: Record<string, unknown>,
-  validId: string,
-  validSlug: string,
-  normalizedCustomDomain: string | null,
-  ownerKeyHash: string
-): UpsertCardRecordInput {
-  let parsedDataInput: unknown = payload.data;
-  if (typeof parsedDataInput === 'string') {
-    try {
-      parsedDataInput = JSON.parse(parsedDataInput);
-    } catch {
-      parsedDataInput = {};
-    }
-  }
+const MAX_HTML_FACE_CHARS = 120_000;
+const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
-  const sanitizedData = sanitizeCardDataForStorage(parsedDataInput);
-  const extraPayload: Record<string, unknown> = {};
-  const extraKeys: Array<keyof StoredCard> = [
+function sanitizeCardFeaturesForStorage(rawFeatures: unknown): Record<string, unknown> | undefined {
+  if (!rawFeatures || typeof rawFeatures !== 'object' || Array.isArray(rawFeatures)) {
+    return undefined;
+  }
+  const f = rawFeatures as Record<string, unknown>;
+  const cleaned: Record<string, unknown> = { ...f };
+
+  if (typeof f.custom_bg_image === 'string') {
+    const safeBg = sanitizeSafeImageSrc(f.custom_bg_image, { allowSvgDataUri: false });
+    if (safeBg) cleaned.custom_bg_image = safeBg;
+    else delete cleaned.custom_bg_image;
+  }
+  if (typeof f.custom_logo === 'string') {
+    const safeLogo = sanitizeSafeImageSrc(f.custom_logo, { allowSvgDataUri: false });
+    if (safeLogo) cleaned.custom_logo = safeLogo;
+    else delete cleaned.custom_logo;
+  }
+  if (typeof f.custom_bg_color === 'string') {
+    const color = f.custom_bg_color.trim();
+    if (HEX_COLOR_PATTERN.test(color)) cleaned.custom_bg_color = color;
+    else delete cleaned.custom_bg_color;
+  }
+  return cleaned;
+}
+
+function sanitizeExtraCardFields(rawExtra: Record<string, unknown>, allowSvgSampleData = false): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+  const imageKeys = new Set([
+    'front_image_url',
+    'back_image_url',
+    'photo_url',
+    'back_photo_url',
+    'scannedImage',
+    'scannedImageBack',
+  ]);
+  const allowedKeys = [
     'layout_type',
     'card_features',
     'details',
@@ -209,11 +238,98 @@ export function buildUpsertInputFromPayload(
     'updated_at',
   ];
 
-  for (const key of extraKeys) {
-    if (payload[key] !== undefined) {
-      extraPayload[key] = payload[key];
+  for (const key of allowedKeys) {
+    const val = rawExtra[key];
+    if (val === undefined) continue;
+
+    if (imageKeys.has(key)) {
+      const safeImg = sanitizeSafeImageSrc(val, { allowSvgDataUri: allowSvgSampleData });
+      if (safeImg) sanitized[key] = safeImg;
+      continue;
+    }
+
+    if (key === 'card_features') {
+      const safeFeatures = sanitizeCardFeaturesForStorage(val);
+      if (safeFeatures) sanitized.card_features = safeFeatures;
+      continue;
+    }
+
+    if (key === 'html_front' || key === 'html_back') {
+      if (typeof val === 'string' && val.trim()) {
+        sanitized[key] = val.slice(0, MAX_HTML_FACE_CHARS);
+      }
+      continue;
+    }
+
+    sanitized[key] = val;
+  }
+
+  return sanitized;
+}
+
+export function sanitizeWalletCardsForStorage(rawCards: unknown[]): StoredCard[] {
+  const sanitized: StoredCard[] = [];
+  for (const raw of rawCards) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const obj = raw as Record<string, unknown>;
+    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : '';
+    if (!id || !/^[a-zA-Z0-9_.:-]+$/.test(id)) continue;
+
+    const allowSvgSample = id.startsWith('sample-');
+    const cleanData = sanitizeCardDataForStorage(obj.data);
+    const cleanExtra = sanitizeExtraCardFields(obj, allowSvgSample);
+
+    const card: StoredCard = {
+      ...(cleanExtra as Partial<StoredCard>),
+      id,
+      ...(typeof obj.slug === 'string' && obj.slug.trim() ? { slug: obj.slug.trim().slice(0, 100) } : {}),
+      ...(typeof obj.customDomain === 'string' && obj.customDomain.trim()
+        ? { customDomain: obj.customDomain.trim().slice(0, 255) }
+        : {}),
+      ...(typeof obj.ownerKey === 'string' && obj.ownerKey.trim()
+        ? { ownerKey: obj.ownerKey.trim().slice(0, 256) }
+        : {}),
+      ...(typeof obj.owner_key === 'string' && obj.owner_key.trim()
+        ? { owner_key: obj.owner_key.trim().slice(0, 256) }
+        : {}),
+      creation_mode: normalizeDbCreationMode(obj.creation_mode),
+      theme: (typeof obj.theme === 'string' && obj.theme.trim() ? obj.theme.trim().slice(0, 64) : 'pure_white') as CardTheme,
+      category: typeof obj.category === 'string' && obj.category.trim() ? obj.category.trim().slice(0, 64) : '글로벌 네트워크',
+      isMyCard: Boolean(obj.isMyCard ?? obj.is_my_card),
+      isDefault: Boolean(obj.isDefault ?? obj.is_default),
+      ...(typeof obj.notes === 'string' ? { notes: obj.notes.slice(0, 4000) } : {}),
+      ...(typeof obj.memo === 'string' ? { memo: obj.memo.slice(0, 4000) } : {}),
+      ...(typeof obj.metAt === 'string' ? { metAt: obj.metAt.slice(0, 120) } : {}),
+      ...(typeof obj.metLocation === 'string' ? { metLocation: obj.metLocation.slice(0, 200) } : {}),
+      data: cleanData,
+      createdAt:
+        typeof obj.createdAt === 'string' && obj.createdAt
+          ? obj.createdAt.slice(0, 64)
+          : new Date().toISOString().split('T')[0],
+    };
+    sanitized.push(card);
+  }
+  return sanitized;
+}
+
+export function buildUpsertInputFromPayload(
+  payload: Record<string, unknown>,
+  validId: string,
+  validSlug: string,
+  normalizedCustomDomain: string | null,
+  ownerKeyHash: string
+): UpsertCardRecordInput {
+  let parsedDataInput: unknown = payload.data;
+  if (typeof parsedDataInput === 'string') {
+    try {
+      parsedDataInput = JSON.parse(parsedDataInput);
+    } catch {
+      parsedDataInput = {};
     }
   }
+
+  const sanitizedData = sanitizeCardDataForStorage(parsedDataInput);
+  const extraPayload = sanitizeExtraCardFields(payload, false);
 
   const creationMode = normalizeDbCreationMode(payload.creation_mode);
   const theme =
@@ -279,13 +395,14 @@ export function rowToPublicStoredCard(row: CardDbRow): StoredCard {
   }
 
   const sanitizedData = sanitizeCardDataForStorage(parsedData);
+  const sanitizedExtra = sanitizeExtraCardFields(parsedExtra, false);
   const createdAtRaw =
-    typeof parsedExtra.createdAt === 'string' && parsedExtra.createdAt
-      ? parsedExtra.createdAt
+    typeof sanitizedExtra.createdAt === 'string' && sanitizedExtra.createdAt
+      ? sanitizedExtra.createdAt
       : row.created_at || new Date().toISOString().split('T')[0];
 
   const card: StoredCard = {
-    ...(parsedExtra as Partial<StoredCard>),
+    ...(sanitizedExtra as Partial<StoredCard>),
     id: row.id,
     slug: row.slug,
     ...(row.custom_domain ? { customDomain: row.custom_domain } : {}),

@@ -9,20 +9,32 @@ export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
   const [isIOS, setIsIOS] = useState<boolean>(false);
+  const [isInAppBrowser, setIsInAppBrowser] = useState<boolean>(false);
 
   useEffect(() => {
-    // Check if running in standalone mode (already installed PWA)
-    const isStandalone =
-      typeof window !== 'undefined' &&
-      (window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true);
-    setIsInstalled(Boolean(isStandalone));
+    if (typeof window === 'undefined') return;
 
-    // Detect iOS
-    if (typeof window !== 'undefined') {
-      const userAgent = window.navigator.userAgent.toLowerCase();
-      const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-      setIsIOS(isIOSDevice);
+    const checkStandalone = () =>
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+
+    setIsInstalled(Boolean(checkStandalone()));
+
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isIPadDesktopUA =
+      window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1;
+    setIsIOS(/iphone|ipad|ipod/.test(userAgent) || isIPadDesktopUA);
+    setIsInAppBrowser(
+      /kakaotalk|instagram|naver|line\/|fban|fbav|daumapps/.test(userAgent)
+    );
+
+    const displayModeQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayModeChange = () => {
+      setIsInstalled(Boolean(checkStandalone()));
+    };
+
+    if (typeof displayModeQuery.addEventListener === 'function') {
+      displayModeQuery.addEventListener('change', handleDisplayModeChange);
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -39,6 +51,9 @@ export function usePWAInstall() {
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      if (typeof displayModeQuery.removeEventListener === 'function') {
+        displayModeQuery.removeEventListener('change', handleDisplayModeChange);
+      }
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -64,6 +79,7 @@ export function usePWAInstall() {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isInAppBrowser,
     install,
   };
 }

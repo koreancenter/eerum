@@ -1,4 +1,5 @@
 import { StoredCard } from "../types/card";
+import { isValidSyncId } from "../types/api";
 import { getAccountSyncIdKey, resolveAccountId } from "./accountStorage";
 
 // 1. 현재 계정의 Sync ID 가져오기 (없으면 새로 생성; 미로그인 시 생성하지 않음)
@@ -6,8 +7,8 @@ export function getOrCreateSyncId(accountId?: string | null): string {
   const key = getAccountSyncIdKey(accountId);
   if (!key) return "";
   let id = localStorage.getItem(key);
-  if (!id) {
-    id = "sync_" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  if (!id || !isValidSyncId(id)) {
+    id = "sync_" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
     localStorage.setItem(key, id);
   }
   return id;
@@ -18,7 +19,7 @@ export async function pullWalletFromEdge(
   syncId: string,
   accountId?: string | null
 ): Promise<StoredCard[] | null> {
-  if (!syncId) return null;
+  if (!isValidSyncId(syncId)) return null;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 6000);
 

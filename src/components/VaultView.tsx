@@ -619,6 +619,39 @@ export const VaultView: React.FC<VaultViewProps> = ({
     setFocusAddInPanel(false);
   }, []);
 
+  useEffect(() => {
+    const handleSubOverlayBack = (e: Event) => {
+      if (photoArchiveCardId) {
+        e.preventDefault();
+        setPhotoArchiveCardId(null);
+        return;
+      }
+      if (isCategoryPanelOpen) {
+        e.preventDefault();
+        closeCategoryPanel();
+        return;
+      }
+      if (isDuplicateModalOpen) {
+        e.preventDefault();
+        setIsDuplicateModalOpen(false);
+        return;
+      }
+      if (isInlineAdding) {
+        e.preventDefault();
+        handleCancelInlineAdd();
+      }
+    };
+    window.addEventListener('eerum:close-top-suboverlay', handleSubOverlayBack);
+    return () => window.removeEventListener('eerum:close-top-suboverlay', handleSubOverlayBack);
+  }, [
+    photoArchiveCardId,
+    isCategoryPanelOpen,
+    isDuplicateModalOpen,
+    isInlineAdding,
+    closeCategoryPanel,
+    handleCancelInlineAdd,
+  ]);
+
   const handlePanelAddCategory = useCallback(
     (rawName: string) => {
       if (isSampleMode) {

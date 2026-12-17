@@ -1,5 +1,6 @@
 import { CardData, CardTheme, StoredCard } from '../types/card';
-import { sanitizeExternalUrl } from './sanitizeUrl';
+import { sanitizeExternalUrl, sanitizeSafeImageSrc } from './sanitizeUrl';
+import { sanitizeHtml } from './sanitizeHtml';
 
 export const APP_BASE_DOMAIN = 'eerum.goguma.app';
 export const APP_BASE_URL = `https://${APP_BASE_DOMAIN}`;
@@ -61,7 +62,9 @@ export class CardSerializer {
 
     if (card.customDomain && card.customDomain.trim()) {
       const cleanDomain = this.normalizeDomain(card.customDomain);
-      return `https://${cleanDomain}`;
+      if (cleanDomain && !this.isPlatformHost(cleanDomain)) {
+        return `https://${cleanDomain}`;
+      }
     }
     const slug = card.slug || card.id;
 
@@ -90,7 +93,10 @@ export class CardSerializer {
       return ext.replace(/^https?:\/\//, '').replace(/\/$/, '');
     }
     if (card.customDomain && card.customDomain.trim()) {
-      return this.normalizeDomain(card.customDomain);
+      const cleanDomain = this.normalizeDomain(card.customDomain);
+      if (cleanDomain && !this.isPlatformHost(cleanDomain)) {
+        return cleanDomain;
+      }
     }
     const slug = card.slug || card.id;
     return `${APP_BASE_DOMAIN}/card/${slug}`;
@@ -154,6 +160,9 @@ export class CardSerializer {
       '',
       'api',
       'card',
+      'about',
+      'privacy',
+      'terms',
       'vault',
       'scan',
       'my-card',
@@ -266,6 +275,31 @@ export class CardSerializer {
     const resolvedLastInteractedAt =
       (overrides?.lastInteractedAt ?? sourceCard.lastInteractedAt ?? '').trim() || undefined;
 
+    const mergedData = {
+      ...sourceCard.data,
+      ...(overrides?.data || {}),
+    };
+    const safeWebsite = sanitizeExternalUrl(overrides?.data?.website ?? sourceShareUrl);
+    const safeDisplayUrl = safeWebsite
+      ? (overrides?.data?.websiteDisplay ?? sourceDisplayUrl)
+      : '';
+
+    const rawCardFeatures = overrides?.card_features ?? sourceCard.card_features;
+    const safeCardFeatures = rawCardFeatures
+      ? {
+          ...rawCardFeatures,
+          custom_bg_image: rawCardFeatures.custom_bg_image
+            ? sanitizeSafeImageSrc(rawCardFeatures.custom_bg_image, { allowSvgDataUri: false }) || undefined
+            : undefined,
+          custom_logo: rawCardFeatures.custom_logo
+            ? sanitizeSafeImageSrc(rawCardFeatures.custom_logo, { allowSvgDataUri: false }) || undefined
+            : undefined,
+        }
+      : undefined;
+
+    const resolveSafeImg = (val?: string) =>
+      val ? sanitizeSafeImageSrc(val, { allowSvgDataUri: false }) || undefined : undefined;
+
     return {
       ...sourceCard,
       ...overrides,
@@ -276,6 +310,13 @@ export class CardSerializer {
       owner_key: undefined,
       slug: undefined,
       customDomain: undefined,
+      photo_url: resolveSafeImg(overrides?.photo_url ?? sourceCard.photo_url),
+      back_photo_url: resolveSafeImg(overrides?.back_photo_url ?? sourceCard.back_photo_url),
+      front_image_url: resolveSafeImg(overrides?.front_image_url ?? sourceCard.front_image_url),
+      back_image_url: resolveSafeImg(overrides?.back_image_url ?? sourceCard.back_image_url),
+      scannedImage: resolveSafeImg(overrides?.scannedImage ?? sourceCard.scannedImage),
+      scannedImageBack: resolveSafeImg(overrides?.scannedImageBack ?? sourceCard.scannedImageBack),
+      card_features: safeCardFeatures,
       category: overrides?.category || sourceCard.category || 'VIP 파트너',
       interactionCount: resolvedInteractionCount,
       lastInteractedAt: resolvedLastInteractedAt,
@@ -287,13 +328,16 @@ export class CardSerializer {
       created_at: overrides?.created_at || sourceCard.created_at || nowIso,
       updatedAt: overrides?.updatedAt || nowIso,
       data: {
-        ...sourceCard.data,
-        ...(overrides?.data || {}),
-        website: overrides?.data?.website ?? sourceShareUrl,
-        websiteDisplay: overrides?.data?.websiteDisplay ?? sourceDisplayUrl,
+        ...mergedData,
+        website: safeWebsite,
+        websiteDisplay: safeDisplayUrl,
+        whatsappUrl: mergedData.whatsappUrl ? sanitizeExternalUrl(mergedData.whatsappUrl) : '',
+        linkedinUrl: mergedData.linkedinUrl ? sanitizeExternalUrl(mergedData.linkedinUrl) : undefined,
+        googleMapsUrl: mergedData.googleMapsUrl ? sanitizeExternalUrl(mergedData.googleMapsUrl) : '',
+        naverMapsUrl: mergedData.naverMapsUrl ? sanitizeExternalUrl(mergedData.naverMapsUrl) : '',
       },
-      html_front: sourceCard.html_front,
-      html_back: sourceCard.html_back,
+      html_front: sourceCard.html_front ? sanitizeHtml(sourceCard.html_front) : undefined,
+      html_back: sourceCard.html_back ? sanitizeHtml(sourceCard.html_back) : undefined,
     };
   }
 
@@ -347,3 +391,13 @@ export const resolveCardFromLocation = (cards: StoredCard[], fallbackCards: Stor
   CardSerializer.resolveFromLocation(cards, fallbackCards);
 export const sanitizeCardForVault = (sourceCard: StoredCard, overrides?: Partial<StoredCard>): StoredCard =>
   CardSerializer.sanitizeCardForVault(sourceCard, overrides);
+
+export function getPublicInfoRoute(pathname?: string): 'about' | 'privacy' | 'terms' | null {
+  const raw =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  const normalized = raw.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (normalized === 'about' || normalized === 'privacy' || normalized === 'terms') {
+    return normalized;
+  }
+  return null;
+}

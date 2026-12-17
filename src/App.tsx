@@ -14,16 +14,24 @@ import { lazyWithRetry, LazyErrorBoundary } from './utils/lazyWithRetry';
 import {
   APP_BASE_DOMAIN,
   getCardShareUrl,
+  getPublicInfoRoute,
   sanitizeCardForVault,
 } from '@/utils/cardSerializer';
+import {
+  PUBLIC_INFO_SEO_META,
+  type PublicInfoRoute,
+} from './constants/publicInfoContent';
 import { DEFAULT_VAULT_CATEGORIES } from './utils/categories';
 import { useModalState } from './hooks/useModalState';
 import { usePWAInstall } from './hooks/usePWAInstall';
+import { useMobileBackNavigation } from './hooks/useMobileBackNavigation';
 import { useCardVault, type ActiveTab } from './hooks/useCardVault';
 import { usePublicCardRoute } from './hooks/usePublicCardRoute';
 import { useLocale } from './hooks/useLocale';
 import { toBackupPayloadFromP2P, type P2PVaultTransferPayload } from './utils/p2pSync';
 import { AppHeader } from './components/AppHeader';
+import { AppModals } from './components/AppModals';
+import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { LockedAccountView } from './components/LockedAccountView';
 import { applyAppTheme, loadStoredAppTheme } from './constants/appThemes';
 import { ACCOUNT_CHANGED_EVENT } from './utils/localAccount';
@@ -43,9 +51,6 @@ import {
   Plus,
 } from 'lucide-react';
 
-const AppModals = lazyWithRetry(() =>
-  import('./components/AppModals').then((m) => ({ default: m.AppModals }))
-);
 const DeleteConfirmModal = lazyWithRetry(() =>
   import('./components/DeleteConfirmModal').then((m) => ({ default: m.DeleteConfirmModal }))
 );
@@ -70,6 +75,9 @@ const CardPersonalMemo = lazyWithRetry(() =>
 const PWAInstallModal = lazyWithRetry(() =>
   import('./components/PWAInstallModal').then((m) => ({ default: m.PWAInstallModal }))
 );
+const PublicInfoPage = lazyWithRetry(() =>
+  import('./components/PublicInfoPage').then((m) => ({ default: m.PublicInfoPage }))
+);
 
 export default function App() {
   const { locale, t } = useLocale();
@@ -86,6 +94,41 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const pwa = usePWAInstall();
   const [isPWAInstallOpen, setIsPWAInstallOpen] = useState<boolean>(false);
+  const [swUpdateHandler, setSwUpdateHandler] = useState<(() => void) | null>(null);
+  const [publicInfoRoute, setPublicInfoRoute] = useState<PublicInfoRoute | null>(() =>
+    getPublicInfoRoute()
+  );
+
+  useEffect(() => {
+    const syncInfoRoute = () => setPublicInfoRoute(getPublicInfoRoute());
+    window.addEventListener('popstate', syncInfoRoute);
+    window.addEventListener('eerum:routechange', syncInfoRoute);
+    return () => {
+      window.removeEventListener('popstate', syncInfoRoute);
+      window.removeEventListener('eerum:routechange', syncInfoRoute);
+    };
+  }, []);
+
+  const navigateToPublicPath = useCallback((targetPath: string) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    setPublicInfoRoute(getPublicInfoRoute(targetPath));
+    window.dispatchEvent(new CustomEvent('eerum:routechange'));
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  useEffect(() => {
+    const handleSwUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<(() => void) | undefined>).detail;
+      if (typeof detail === 'function') {
+        setSwUpdateHandler(() => detail);
+      }
+    };
+    window.addEventListener('eerum:sw-update', handleSwUpdate);
+    return () => window.removeEventListener('eerum:sw-update', handleSwUpdate);
+  }, []);
 
   const [themeMap, setThemeMap] = useState<CardThemeMap>(() => loadCardThemeMap());
 
@@ -115,9 +158,6 @@ export default function App() {
     scale: 1,
   });
 
-  // Tracks legacy welcome intro toggle; active authentication is governed by vault.activeAccount
-  const [, setShowWelcomeIntro] = useState<boolean>(false);
-
   useEffect(() => {
     applyAppTheme(loadStoredAppTheme(), false);
   }, []);
@@ -128,6 +168,23 @@ export default function App() {
       setToastMessage(null);
     }, 2400);
   }, []);
+
+  const handleClickPwaInstall = useCallback(() => {
+    if (pwa.isInstalled) {
+      showToast(t.toasts.pwaAlreadyInstalled);
+      setIsPWAInstallOpen(true);
+    } else if (pwa.isInstallable) {
+      pwa.install().then((installed) => {
+        if (installed) {
+          showToast(t.toasts.pwaInstallSuccess);
+        } else {
+          setIsPWAInstallOpen(true);
+        }
+      });
+    } else {
+      setIsPWAInstallOpen(true);
+    }
+  }, [pwa, showToast, t.toasts.pwaAlreadyInstalled, t.toasts.pwaInstallSuccess]);
 
   const modals = useModalState();
 
@@ -146,7 +203,6 @@ export default function App() {
     setActiveTab,
     setIsSamplePreview,
     setIsFlipped,
-    setShowWelcomeIntro,
     onCleanPublicRoute: handleCleanPublicRoute,
     preferredNewCardTheme: isSamplePreview ? activeSampleMyCard?.theme : undefined,
   });
@@ -181,7 +237,6 @@ export default function App() {
     setIsFlipped(false);
     setIsMemoOpen(false);
     setActiveTab('my-card');
-    setShowWelcomeIntro(false);
     setIsSamplePreview(true);
   }, []);
 
@@ -270,61 +325,6 @@ export default function App() {
     };
     modals.openEditor(template, true);
   }, [sampleMyCards.length, activeSampleMyCard?.theme, modals.openEditor]);
-
-  const handleOpenSampleCreateVaultCard = useCallback(() => {
-    const template: StoredCard = {
-      id: `sample-vault-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      isMyCard: false,
-      isDefault: false,
-      theme: 'pure_white',
-      layout_type: 'editorial_minimal',
-      card_features: {
-        show_en_name: true,
-        show_sub_org: true,
-        show_address: true,
-        monogram_text: '',
-      },
-      category: 'VIP 파트너',
-      createdAt: new Date().toISOString().split('T')[0],
-      notes: '',
-      data: {
-        organization: '',
-        organizationKr: '',
-        subOrg: '',
-        name: '',
-        nameEn: '',
-        nameKr: '',
-        title: '',
-        titleKr: '',
-        phone: '',
-        phoneRaw: '',
-        whatsappUrl: '',
-        email: '',
-        website: '',
-        websiteDisplay: '',
-        addressLines: [],
-        addressKr: '',
-        address_en: '',
-        addressEn: '',
-        details: {
-          en_name: '',
-          sub_org: '',
-          address: '',
-          address_en: '',
-          slogan: '',
-          show_address: true,
-          show_en_name: true,
-        },
-        googleMapsUrl: '',
-        naverMapsUrl: '',
-        backTitle: '',
-        backSubtitle: '',
-        backTagline: '',
-        backHqAddress: '',
-      },
-    };
-    modals.openEditor(template, true);
-  }, [modals.openEditor]);
 
   const handleSaveSampleCard = useCallback(
     (savedCard: StoredCard) => {
@@ -468,7 +468,6 @@ export default function App() {
 
   const handleDetectP2PRoom = useCallback(
     (roomId: string) => {
-      setShowWelcomeIntro(false);
       setIsSamplePreview(false);
       modals.openP2PReceive(roomId);
     },
@@ -481,7 +480,6 @@ export default function App() {
       vault.handleRestoreVaultBackup(backupPayload, mode, {
         updateNewerDuplicates: false,
       });
-      setShowWelcomeIntro(false);
       setIsSamplePreview(false);
       const hasIncomingMyCards = p2pPayload.cards.some((c) => Boolean(c.isMyCard));
       if (!hasIncomingMyCards && vault.myCards.length === 0) {
@@ -498,6 +496,7 @@ export default function App() {
   const {
     publicCard,
     isPublicExternalView,
+    isResolvingPublicRoute,
     isUnauthenticatedExternalVisitor,
     cleanPublicUrlToRoot,
   } = usePublicCardRoute({
@@ -531,7 +530,6 @@ export default function App() {
     if (!pendingQuickQr) return;
     if (vault.isPinConfigured && vault.isLocked) return;
 
-    setShowWelcomeIntro(false);
     setIsSamplePreview(false);
     setActiveTab('my-card');
 
@@ -588,7 +586,6 @@ export default function App() {
       return;
     }
 
-    setShowWelcomeIntro(false);
     setIsSamplePreview(false);
     if (nextTab === 'my-card') {
       cleanPublicUrlToRoot();
@@ -644,6 +641,129 @@ export default function App() {
     () => (publicCard ? resolveCardWithStoredTheme(publicCard, themeMap) : null),
     [publicCard, themeMap]
   );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    document.documentElement.lang = locale;
+
+    const setMetaTag = (attr: 'name' | 'property', key: string, content: string) => {
+      const el = document.querySelector(`meta[${attr}="${key}"]`);
+      if (el) el.setAttribute('content', content);
+    };
+
+    const setCanonical = (href: string) => {
+      let canonical = document.querySelector('link[rel="canonical"]');
+      if (!canonical) {
+        canonical = document.createElement('link');
+        canonical.setAttribute('rel', 'canonical');
+        document.head.appendChild(canonical);
+      }
+      canonical.setAttribute('href', href);
+    };
+
+    const defaultOgImage = `https://${APP_BASE_DOMAIN}/og-card.png`;
+    setMetaTag('property', 'og:locale', locale === 'en' ? 'en_US' : 'ko_KR');
+
+    if (isPublicExternalView && resolvedPublicCard) {
+      const data = resolvedPublicCard.data;
+      const namePrimary = (data.nameKr || data.name || resolvedPublicCard.slug || '디지털 명함').trim();
+      const org = (data.organizationKr || data.organization || '').trim();
+      const role = (data.titleKr || data.title || '').trim();
+      const slug = (resolvedPublicCard.slug || resolvedPublicCard.id || '').trim().toLowerCase();
+      const customHost = resolvedPublicCard.customDomain
+        ? resolvedPublicCard.customDomain
+            .trim()
+            .toLowerCase()
+            .replace(/^https?:\/\//, '')
+            .replace(/\/.*$/, '')
+        : '';
+      const isCustomHost = Boolean(customHost) && customHost !== APP_BASE_DOMAIN && customHost !== 'card.goguma.app';
+      const canonicalUrl = isCustomHost
+        ? `https://${customHost}/`
+        : `https://${APP_BASE_DOMAIN}/card/${slug}`;
+
+      const pageTitle = `${[namePrimary, org].filter(Boolean).join(' · ')} — eerum 이룸`;
+      const pageDesc = [namePrimary, org, role, locale === 'en' ? 'Digital Business Card' : 'eerum 디지털 명함 · QR 공유 · 연락처 저장']
+        .filter(Boolean)
+        .join(' · ')
+        .slice(0, 158);
+      const imageCandidate = [
+        resolvedPublicCard.front_image_url,
+        resolvedPublicCard.photo_url,
+        resolvedPublicCard.scannedImage,
+        resolvedPublicCard.card_features?.custom_bg_image,
+      ].find((src) => typeof src === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(src.trim()));
+      const cardOgImage = imageCandidate ? imageCandidate.trim() : defaultOgImage;
+      const cardOgAlt =
+        locale === 'en'
+          ? `${namePrimary} — eerum Digital Business Card`
+          : `${namePrimary} — eerum 이룸 디지털 명함`;
+
+      document.title = pageTitle;
+      setMetaTag('name', 'description', pageDesc);
+      setMetaTag('property', 'og:type', 'profile');
+      setMetaTag('property', 'og:title', pageTitle);
+      setMetaTag('property', 'og:description', pageDesc);
+      setMetaTag('property', 'og:url', canonicalUrl);
+      setMetaTag('property', 'og:image', cardOgImage);
+      setMetaTag('property', 'og:image:alt', cardOgAlt);
+      setMetaTag('name', 'twitter:title', pageTitle);
+      setMetaTag('name', 'twitter:description', pageDesc);
+      setMetaTag('name', 'twitter:image', cardOgImage);
+      setCanonical(canonicalUrl);
+      return;
+    }
+
+    if (publicInfoRoute) {
+      const meta = PUBLIC_INFO_SEO_META[publicInfoRoute];
+      const infoTitle = locale === 'en' ? meta.titleEn : meta.titleKo;
+      const infoDesc = locale === 'en' ? meta.descriptionEn : meta.descriptionKo;
+      const infoUrl = `https://${APP_BASE_DOMAIN}/${publicInfoRoute}`;
+      const infoOgAlt = `${locale === 'en' ? meta.breadcrumbEn : meta.breadcrumbKo} — ${locale === 'en' ? 'eerum' : 'eerum 이룸'}`;
+
+      document.title = infoTitle;
+      setMetaTag('name', 'description', infoDesc);
+      setMetaTag('property', 'og:type', 'website');
+      setMetaTag('property', 'og:title', infoTitle);
+      setMetaTag('property', 'og:description', infoDesc);
+      setMetaTag('property', 'og:url', infoUrl);
+      setMetaTag('property', 'og:image', defaultOgImage);
+      setMetaTag('property', 'og:image:alt', infoOgAlt);
+      setMetaTag('name', 'twitter:title', infoTitle);
+      setMetaTag('name', 'twitter:description', infoDesc);
+      setMetaTag('name', 'twitter:image', defaultOgImage);
+      setCanonical(infoUrl);
+      return;
+    }
+
+    const defaultTitle =
+      locale === 'en'
+        ? 'eerum — Digital Business Card · QR & NFC · Private Vault'
+        : 'eerum 이룸 — 디지털 명함 · QR·NFC 공유 · 명함 보관함';
+    const defaultDesc =
+      locale === 'en'
+        ? 'Create your private digital business card on eerum with no sign-up. Instant offline QR and NFC sharing, PIN-encrypted vault, and 300 DPI print export.'
+        : '가입 없이 바로 만드는 프라이빗 디지털 명함 이룸(eerum). 오프라인 QR·NFC 공유, 기기 내 PIN·생체인증 암호화 보관함, 300 DPI 인쇄용 PDF 제작을 기기에서 바로 시작하세요.';
+    const rootUrl = `https://${APP_BASE_DOMAIN}/`;
+    const defaultOgAlt =
+      locale === 'en'
+        ? 'eerum — On-Device Digital Business Card and Private Vault'
+        : 'eerum 이룸 — 디지털 명함 및 온디바이스 명함 보관함';
+
+    document.title = defaultTitle;
+    setMetaTag('name', 'description', defaultDesc);
+    setMetaTag('property', 'og:type', 'website');
+    setMetaTag('property', 'og:title', defaultTitle);
+    setMetaTag('property', 'og:description', defaultDesc);
+    setMetaTag('property', 'og:url', rootUrl);
+    setMetaTag('property', 'og:image', defaultOgImage);
+    setMetaTag('property', 'og:image:alt', defaultOgAlt);
+    setMetaTag('name', 'twitter:title', defaultTitle);
+    setMetaTag('name', 'twitter:description', defaultDesc);
+    setMetaTag('name', 'twitter:image', defaultOgImage);
+    setCanonical(rootUrl);
+  }, [isPublicExternalView, resolvedPublicCard, publicInfoRoute, locale]);
 
   const activeSampleVaultCard = React.useMemo(
     () =>
@@ -721,6 +841,223 @@ export default function App() {
     });
   };
 
+  const handleMobileBackStep = useCallback((): boolean => {
+    if (isPWAInstallOpen) {
+      setIsPWAInstallOpen(false);
+      return true;
+    }
+
+    if (vault.cardPendingDelete) {
+      vault.setCardPendingDelete(null);
+      return true;
+    }
+
+    const isLockScreenActive =
+      vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount);
+
+    if (!isLockScreenActive) {
+      if (modals.isSettingsOpen) {
+        modals.closeSettings();
+        return true;
+      }
+      if (modals.isPinConfigOpen) {
+        modals.closePinConfig();
+        return true;
+      }
+      if (modals.isBiometricsOpen) {
+        modals.closeBiometrics();
+        return true;
+      }
+      if (modals.isLazyPinOpen) {
+        modals.closeLazyPin();
+        return true;
+      }
+      if (modals.isCreateAccountOpen) {
+        modals.closeCreateAccount();
+        return true;
+      }
+      if (modals.isResetOpen) {
+        modals.closeReset();
+        return true;
+      }
+      if (modals.isLegalOpen) {
+        modals.closeLegal();
+        return true;
+      }
+      if (modals.isAboutOpen) {
+        modals.closeAbout();
+        return true;
+      }
+      if (modals.isBackupOpen) {
+        modals.closeBackup();
+        return true;
+      }
+      if (modals.isSyncOpen) {
+        modals.closeSync();
+        return true;
+      }
+      if (modals.p2pReceiveRoomId) {
+        modals.closeP2PReceive();
+        return true;
+      }
+      if (modals.isImportContactsOpen) {
+        modals.closeImportContacts();
+        return true;
+      }
+      if (modals.isScanOpen) {
+        modals.closeScan();
+        return true;
+      }
+      if (modals.isEditorOpen) {
+        modals.closeEditor();
+        return true;
+      }
+      if (modals.isQrOpen) {
+        modals.closeQr();
+        return true;
+      }
+      if (modals.isPrintOpen) {
+        modals.closePrint();
+        return true;
+      }
+      if (modals.isExportOpen) {
+        modals.closeExport();
+        return true;
+      }
+      if (modals.isEmailSignatureOpen) {
+        modals.closeEmailSignature();
+        return true;
+      }
+      if (modals.isQuickQrOpen) {
+        modals.closeQuickQr();
+        return true;
+      }
+      if (modals.isNfcOpen) {
+        modals.closeNfc();
+        return true;
+      }
+      if (modals.isShareOpen) {
+        modals.closeShare();
+        return true;
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      const subOverlayEvent = new CustomEvent('eerum:close-top-suboverlay', {
+        cancelable: true,
+      });
+      window.dispatchEvent(subOverlayEvent);
+      if (subOverlayEvent.defaultPrevented) {
+        return true;
+      }
+    }
+
+    if (isMemoOpen) {
+      setIsMemoOpen(false);
+      return true;
+    }
+
+    if (isSamplePreview && activeTab === 'vault' && selectedSampleVaultCardId) {
+      setIsFlipped(false);
+      setSelectedSampleVaultCardId(null);
+      return true;
+    }
+
+    if (!isSamplePreview && activeTab === 'vault' && vault.selectedVaultCardId) {
+      setIsFlipped(false);
+      vault.setSelectedVaultCardId(null);
+      return true;
+    }
+
+    if (isFlipped) {
+      setIsFlipped(false);
+      return true;
+    }
+
+    if (activeTab === 'vault' && (isSamplePreview || Boolean(vault.activeAccount))) {
+      cleanPublicUrlToRoot();
+      setIsFlipped(false);
+      setIsMemoOpen(false);
+      setSelectedSampleVaultCardId(null);
+      vault.setSelectedVaultCardId(null);
+      setActiveTab('my-card');
+      return true;
+    }
+
+    if (isSamplePreview) {
+      setIsSamplePreview(false);
+      setSampleMyCards([]);
+      setSampleVaultCards([]);
+      setSampleDraftedIds([]);
+      setSelectedSampleMyCardId('');
+      setSelectedSampleVaultCardId(null);
+      setSampleModalCardId(null);
+      setIsFlipped(false);
+      setIsMemoOpen(false);
+      setActiveTab('my-card');
+      return true;
+    }
+
+    if (isPublicExternalView && !isUnauthenticatedExternalVisitor) {
+      cleanPublicUrlToRoot();
+      return true;
+    }
+
+    return false;
+  }, [
+    isPWAInstallOpen,
+    vault,
+    modals,
+    isMemoOpen,
+    isSamplePreview,
+    activeTab,
+    selectedSampleVaultCardId,
+    isFlipped,
+    isPublicExternalView,
+    isUnauthenticatedExternalVisitor,
+    cleanPublicUrlToRoot,
+  ]);
+
+  const isExitGuardEnabled =
+    !publicInfoRoute &&
+    !isUnauthenticatedExternalVisitor &&
+    (pwa.isInstalled ||
+      isSamplePreview ||
+      Boolean(vault.activeAccount) ||
+      Boolean(vault.selectedVaultCardId) ||
+      isMemoOpen ||
+      isFlipped ||
+      modals.isSettingsOpen ||
+      modals.isAboutOpen ||
+      modals.isLegalOpen ||
+      modals.isCreateAccountOpen ||
+      modals.isEditorOpen ||
+      modals.isScanOpen ||
+      modals.isShareOpen ||
+      modals.isQrOpen ||
+      modals.isQuickQrOpen ||
+      modals.isNfcOpen ||
+      modals.isEmailSignatureOpen ||
+      modals.isPrintOpen ||
+      modals.isExportOpen ||
+      modals.isBackupOpen ||
+      modals.isSyncOpen ||
+      modals.isPinConfigOpen ||
+      modals.isBiometricsOpen ||
+      modals.isLazyPinOpen ||
+      modals.isResetOpen ||
+      modals.isImportContactsOpen ||
+      Boolean(modals.p2pReceiveRoomId) ||
+      isPWAInstallOpen);
+
+  const { isExitConfirmOpen, handleStayInApp, handleConfirmExit } = useMobileBackNavigation({
+    enabled: isExitGuardEnabled,
+    isStandalonePwa: pwa.isInstalled,
+    onBackStep: handleMobileBackStep,
+    onShowToast: showToast,
+    browserCloseHint: t.exitModal.browserCloseHint,
+  });
+
   // Keyboard shortcut: Space to flip card in active single-card views
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -749,7 +1086,7 @@ export default function App() {
       : Boolean(vault.selectedVaultCardId) &&
         (Boolean(vault.selectedVaultCard) || (vault.isPinConfigured && vault.isLocked)));
   const isLoggedOutLanding =
-    !isPublicExternalView && !vault.activeAccount && !isSamplePreview;
+    !isPublicExternalView && !isResolvingPublicRoute && !vault.activeAccount && !isSamplePreview;
   const headerVaultCount = isSamplePreview ? sampleVaultCards.length : vault.vaultCards.length;
 
   return (
@@ -776,6 +1113,7 @@ export default function App() {
           isSettingsOpen={modals.isSettingsOpen}
           settingsMenuRef={modals.settingsMenuRef}
           isPwaInstalled={pwa.isInstalled}
+          isPwaInstallable={pwa.isInstallable}
           onTabChange={handleTabChange}
           onExitSampleToCreateAccount={() => exitSampleToCreateAccount()}
           onExitSample={() => {
@@ -804,39 +1142,46 @@ export default function App() {
           onCloseSettings={modals.closeSettings}
           onOpenBiometrics={modals.openBiometrics}
           onOpenSync={modals.openSync}
-          onClickPwaInstall={() => {
-            if (pwa.isInstalled) {
-              showToast(t.toasts.pwaAlreadyInstalled);
-              setIsPWAInstallOpen(true);
-            } else if (pwa.isInstallable) {
-              pwa.install().then((installed) => {
-                if (installed) {
-                  showToast(t.toasts.pwaInstallSuccess);
-                } else {
-                  setIsPWAInstallOpen(true);
-                }
-              });
-            } else {
-              setIsPWAInstallOpen(true);
-            }
-          }}
+          onClickPwaInstall={handleClickPwaInstall}
           onOpenAbout={() => modals.openAbout('philosophy')}
           onOpenLegal={modals.openLegal}
           onOpenReset={modals.openReset}
           onShowToast={showToast}
+          isPublicInfoPage={Boolean(publicInfoRoute)}
+          onNavigatePath={navigateToPublicPath}
         />
 
         {/* Main Showcase Viewport */}
         <main
           className={`flex-1 flex flex-col items-center ${
-            isLoggedOutLanding
-              ? 'justify-center px-4 sm:px-6 py-4 sm:py-6'
-              : activeTab === 'vault' && !isVaultDetailActive && !isPublicExternalView
-                ? 'justify-start px-3 sm:px-4 py-2 sm:py-5'
-                : 'justify-center px-3 sm:px-4 py-2 sm:py-5'
+            publicInfoRoute
+              ? 'justify-start px-0 py-0'
+              : isLoggedOutLanding
+                ? 'justify-center px-4 sm:px-6 py-4 sm:py-6'
+                : activeTab === 'vault' && !isVaultDetailActive && !isPublicExternalView
+                  ? 'justify-start px-3 sm:px-4 py-2 sm:py-5'
+                  : 'justify-center px-3 sm:px-4 py-2 sm:py-5'
           } max-w-6xl mx-auto w-full min-w-0`}
         >
-          {isPublicExternalView && resolvedPublicCard ? (
+          {publicInfoRoute ? (
+            <LazyErrorBoundary resetKey={publicInfoRoute}>
+              <Suspense
+                fallback={<div className="w-full max-w-4xl mx-auto min-h-[320px]" aria-hidden="true" />}
+              >
+                <PublicInfoPage
+                  doc={publicInfoRoute}
+                  onNavigate={navigateToPublicPath}
+                  onStartApp={() => {
+                    navigateToPublicPath('/');
+                    if (!vault.activeAccount) {
+                      modals.openCreateAccount();
+                    }
+                  }}
+                  onShowToast={showToast}
+                />
+              </Suspense>
+            </LazyErrorBoundary>
+          ) : isPublicExternalView && resolvedPublicCard ? (
             /* ================= PUBLIC SHARED CARD LANDING VIEW (/card/:slug) ================= */
             <div className="w-full flex flex-col items-center animate-in fade-in duration-300">
               <div className="w-full max-w-[540px] flex justify-center">
@@ -908,6 +1253,11 @@ export default function App() {
                 </a>
               </div>
             </div>
+          ) : isResolvingPublicRoute ? (
+            <div
+              className="w-full max-w-[540px] aspect-[9/5] rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)]"
+              aria-hidden="true"
+            />
           ) : isLoggedOutLanding ? (
             /* ================= UNAUTHENTICATED LOCAL VAULT ENTRY / LOGIN SCREEN ================= */
             <WelcomeCard
@@ -960,7 +1310,7 @@ export default function App() {
                             modals.openShare();
                           }}
                           onOpenEdit={(cardToEdit) => {
-                            modals.openEditor(cardToEdit, false);
+                            modals.openScan(cardToEdit);
                           }}
                           getCardUrl={getCardShareUrl}
                           onShowToast={showToast}
@@ -984,15 +1334,15 @@ export default function App() {
                         setSelectedSampleVaultCardId(selected.id);
                       }}
                       onEditCard={(cardToEdit) => {
-                        modals.openEditor(cardToEdit, false);
+                        modals.openScan(cardToEdit);
                       }}
                       onDeleteCard={handleDeleteSampleCard}
                       onExportCard={(cardToExport) => {
                         setSampleModalCardId(cardToExport.id);
                         modals.openExport();
                       }}
-                      onOpenScan={modals.openScan}
-                      onOpenEditor={handleOpenSampleCreateVaultCard}
+                      onOpenScan={() => modals.openScan()}
+                      onOpenEditor={() => modals.openScan()}
                       onOpenImportContacts={modals.openImportContacts}
                       onShowToast={showToast}
                     />
@@ -1146,7 +1496,7 @@ export default function App() {
                         }}
                         onOpenEdit={(cardToEdit) => {
                           vault.requireUnlock(() => {
-                            modals.openEditor(cardToEdit, false);
+                            modals.openScan(cardToEdit);
                           });
                         }}
                         getCardUrl={getCardShareUrl}
@@ -1198,7 +1548,7 @@ export default function App() {
                   }}
                   onEditCard={(cardToEdit) => {
                     vault.requireUnlock(() => {
-                      modals.openEditor(cardToEdit, false);
+                      modals.openScan(cardToEdit);
                     });
                   }}
                   onDeleteCard={(id) => {
@@ -1228,7 +1578,11 @@ export default function App() {
                     });
                   }}
                   onOpenSync={modals.openSync}
-                  onOpenEditor={vault.handleOpenCreateVaultCardModal}
+                  onOpenEditor={() => {
+                    vault.requireUnlock(() => {
+                      modals.openScan();
+                    });
+                  }}
                   onRenameCategory={(oldName, newName) => {
                     vault.requireUnlock(() => {
                       vault.handleRenameCategory(oldName, newName);
@@ -1421,6 +1775,18 @@ export default function App() {
               >
                 eerum · Net to Dot Movement ↗
               </a>
+            ) : isLoggedOutLanding || publicInfoRoute ? (
+              <a
+                href="/about"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/about');
+                }}
+                className="text-[11px] font-mono tracking-[0.12em] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors py-1 px-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              >
+                eerum · Net to Dot Movement
+              </a>
             ) : (
               <button
                 type="button"
@@ -1435,23 +1801,69 @@ export default function App() {
               aria-label={t.footer.navAria}
               className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-[11px] text-[var(--app-text-muted)]"
             >
-              <button
-                type="button"
-                onClick={() => modals.openLegal('privacy')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              >
-                {t.footer.privacy}
-              </button>
-              <span aria-hidden="true" className="opacity-40 select-none">
-                ·
-              </span>
-              <button
-                type="button"
-                onClick={() => modals.openLegal('terms')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              >
-                {t.footer.terms}
-              </button>
+              {isLoggedOutLanding || publicInfoRoute || isUnauthenticatedExternalVisitor ? (
+                <>
+                  <a
+                    href="/about"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/about');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.header.aboutShort}
+                  </a>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <a
+                    href="/privacy"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/privacy');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.privacy}
+                  </a>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <a
+                    href="/terms"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      navigateToPublicPath('/terms');
+                    }}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.terms}
+                  </a>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => modals.openLegal('privacy')}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.privacy}
+                  </button>
+                  <span aria-hidden="true" className="opacity-40 select-none">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => modals.openLegal('terms')}
+                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                  >
+                    {t.footer.terms}
+                  </button>
+                </>
+              )}
               <span aria-hidden="true" className="opacity-40 select-none">
                 ·
               </span>
@@ -1475,6 +1887,28 @@ export default function App() {
             </nav>
           </div>
         </footer>
+
+        {/* Service Worker Update Banner */}
+        {swUpdateHandler && !toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium shadow-[var(--app-shadow)] flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200"
+          >
+            <span className="whitespace-nowrap">{t.toasts.swUpdateReady}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const applyUpdate = swUpdateHandler;
+                setSwUpdateHandler(null);
+                applyUpdate();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 whitespace-nowrap"
+            >
+              {t.toasts.swUpdateAction}
+            </button>
+          </div>
+        )}
 
         {/* Toast Notification */}
         {toastMessage && (
@@ -1510,44 +1944,42 @@ export default function App() {
           modals.isAboutOpen ||
           modals.isResetOpen ||
           modals.isBackupOpen) && (
-          <Suspense fallback={null}>
-            <AppModals
-              modals={modals}
-              activeCard={modalTargetCard}
-              existingCards={isSamplePreview ? sampleVaultCards : vault.cards}
-              categories={isSamplePreview ? sampleCategories : undefined}
-              isSamplePreview={isSamplePreview}
-              sampleDraftCards={isSamplePreview ? sampleDraftCards : undefined}
-              activeAccountName={vault.activeAccount?.displayName}
-              onLogoutAccount={vault.handleLogoutAccount}
-              onCreateLocalAccount={vault.handleCreateLocalAccount}
-              onImportCards={isSamplePreview ? handleImportSampleCards : vault.handleImportCards}
-              onRestoreBackup={vault.handleRestoreVaultBackup}
-              onApplyP2PPayload={handleApplyP2PTransfer}
-              isOwner={!isPublicExternalView}
-              printConfig={printConfig}
-              setPrintConfig={setPrintConfig}
-              onSaveCard={isSamplePreview ? handleSaveSampleCard : vault.handleSaveCard}
-              onDeleteCard={
-                isSamplePreview
-                  ? handleDeleteSampleCard
-                  : (cardId) => {
-                      const c = vault.cards.find((x) => x.id === cardId);
-                      if (c) {
-                        vault.handleRequestDeleteCard(c);
-                      }
+          <AppModals
+            modals={modals}
+            activeCard={modalTargetCard}
+            existingCards={isSamplePreview ? sampleVaultCards : vault.cards}
+            categories={isSamplePreview ? sampleCategories : undefined}
+            isSamplePreview={isSamplePreview}
+            sampleDraftCards={isSamplePreview ? sampleDraftCards : undefined}
+            activeAccountName={vault.activeAccount?.displayName}
+            onLogoutAccount={vault.handleLogoutAccount}
+            onCreateLocalAccount={vault.handleCreateLocalAccount}
+            onImportCards={isSamplePreview ? handleImportSampleCards : vault.handleImportCards}
+            onRestoreBackup={vault.handleRestoreVaultBackup}
+            onApplyP2PPayload={handleApplyP2PTransfer}
+            isOwner={!isPublicExternalView}
+            printConfig={printConfig}
+            setPrintConfig={setPrintConfig}
+            onSaveCard={isSamplePreview ? handleSaveSampleCard : vault.handleSaveCard}
+            onDeleteCard={
+              isSamplePreview
+                ? handleDeleteSampleCard
+                : (cardId) => {
+                    const c = vault.cards.find((x) => x.id === cardId);
+                    if (c) {
+                      vault.handleRequestDeleteCard(c);
                     }
-              }
-              onConfirmReset={vault.handleConfirmReset}
-              isLocked={vault.isLocked}
-              isPinConfigured={vault.isPinConfigured}
-              unlockApp={vault.unlockApp}
-              refreshPinStatus={vault.refreshPinStatus}
-              setCards={vault.setCards}
-              showToast={showToast}
-              onBiometricUnlock={vault.handleBiometricUnlock}
-            />
-          </Suspense>
+                  }
+            }
+            onConfirmReset={vault.handleConfirmReset}
+            isLocked={vault.isLocked}
+            isPinConfigured={vault.isPinConfigured}
+            unlockApp={vault.unlockApp}
+            refreshPinStatus={vault.refreshPinStatus}
+            setCards={vault.setCards}
+            showToast={showToast}
+            onBiometricUnlock={vault.handleBiometricUnlock}
+          />
         )}
 
         {/* Card Deletion Confirmation Modal */}
@@ -1586,10 +2018,18 @@ export default function App() {
               isInstallable={pwa.isInstallable}
               isInstalled={pwa.isInstalled}
               isIOS={pwa.isIOS}
+              isInAppBrowser={pwa.isInAppBrowser}
               onInstall={pwa.install}
             />
           </Suspense>
         )}
+
+        {/* Mobile Back-Button Exit Confirmation Dialog */}
+        <ExitConfirmModal
+          isOpen={isExitConfirmOpen}
+          onStay={handleStayInApp}
+          onConfirmExit={handleConfirmExit}
+        />
       </div>
 
       {/* PRINT-ONLY VECTOR CONTAINER (Triggered on window.print()) */}

@@ -54,7 +54,9 @@ export interface TranslationDictionary {
     restoreBackup: string;
     deviceSync: string;
     pwaInstall: string;
+    pwaInstallReady: string;
     pwaInstalled: string;
+    installAppShort: string;
     legalPrivacyTerms: string;
     resetLocalData: string;
     switchToVault: string;
@@ -158,6 +160,7 @@ export interface TranslationDictionary {
     addNewCardShort: string;
     prevCard: string;
     nextCard: string;
+    carouselNavAria: string;
     gridMode: string;
     carouselMode: string;
   };
@@ -344,6 +347,49 @@ export interface TranslationDictionary {
     licenses: string;
     business: string;
   };
+  pwaInstallModal: {
+    title: string;
+    subtitle: string;
+    alreadyInstalledTitle: string;
+    alreadyInstalledDesc: string;
+    instantInstallTitle: string;
+    instantInstallDesc: string;
+    installNow: string;
+    inAppBrowserTitle: string;
+    inAppBrowserDesc: string;
+    inAppBrowserStep1: string;
+    inAppBrowserStep2: string;
+    copyAppUrl: string;
+    iosIntro: string;
+    iosStep1Prefix: string;
+    iosStep1Strong: string;
+    iosStep1Suffix: string;
+    iosStep1Hint: string;
+    iosStep2Prefix: string;
+    iosStep2Strong: string;
+    iosStep2Suffix: string;
+    iosStep2Hint: string;
+    iosStep3Prefix: string;
+    iosStep3Strong: string;
+    iosStep3Suffix: string;
+    iosStep3Hint: string;
+    browserMenuTitle: string;
+    browserMenuStepPrefix: string;
+    browserMenuIconStrong: string;
+    browserMenuMid: string;
+    browserMenuOption1: string;
+    browserMenuOr: string;
+    browserMenuOption2: string;
+    browserMenuSuffix: string;
+    benefits: ReadonlyArray<string>;
+  };
+  exitModal: {
+    title: string;
+    description: string;
+    stayButton: string;
+    exitButton: string;
+    browserCloseHint: string;
+  };
   toasts: {
     sampleSaved: string;
     sampleDeleted: string;
@@ -359,6 +405,8 @@ export interface TranslationDictionary {
     lazyPinDismissed: string;
     pwaAlreadyInstalled: string;
     pwaInstallSuccess: string;
+    swUpdateReady: string;
+    swUpdateAction: string;
     noMyCardForQuickQr: string;
     importedContacts: (count: number) => string;
     sharedCardRequiresAccount: string;
@@ -435,7 +483,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       restoreBackup: '백업 파일에서 복원',
       deviceSync: '기기 연결 및 동기화',
       pwaInstall: '홈 화면에 앱 설치 (PWA)',
+      pwaInstallReady: '설치 가능',
       pwaInstalled: '설치됨',
+      installAppShort: '앱 설치',
       legalPrivacyTerms: '개인정보처리방침 · 약관 · 라이선스',
       resetLocalData: '로컬 데이터 초기화',
       switchToVault: '보관함으로 전환',
@@ -450,8 +500,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       languageToggleAria: '언어 전환 (한국어 / English)',
     },
     welcome: {
-      sectionAria: 'eerum 로컬 계정 및 디지털 명함 스튜디오',
-      eyebrow: 'Private Digital Identity Studio',
+      sectionAria: 'eerum 로컬 계정 및 디지털 명함',
+      eyebrow: 'On-Device Digital Business Card',
       titleKr: '이룸',
       heroSubLine1: '서버에 남지 않는 온디바이스 암호화로',
       heroSubLine2: '당신만의 디지털 명함과 프라이빗 보관함을 완성하세요.',
@@ -478,9 +528,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       yesterday: '어제',
       daysAgo: (days) => `${days}일 전`,
       features: [
-        { title: '3D Studio', sub: '3D Canvas / Custom Card' },
-        { title: 'Instant Share', sub: 'Offline QR / 300 DPI PDF' },
-        { title: 'Zero-Server Vault', sub: 'AES-256 / On-Device' },
+        { title: '3D 디지털 명함', sub: '커스텀 · 스캔 · HTML 명함' },
+        { title: '즉시 공유 · 인쇄', sub: '오프라인 QR · NFC · 300 DPI PDF' },
+        { title: '온디바이스 보안 보관함', sub: 'AES-256 · PIN · 생체인증' },
       ],
     },
     onboarding: {
@@ -502,7 +552,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       backToVaultList: '보관함 목록으로',
       backToSampleVault: '샘플 보관함 목록으로',
       saveSharedToVault: '명함 보관함에 등록',
-      createOwnCardCta: '나만의 럭셔리 디지털 명함 만들기',
+      createOwnCardCta: '나만의 디지털 명함 만들기',
     },
     locked: {
       title: '명함 보관함이 잠겨 있습니다',
@@ -537,12 +587,13 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       linkCopyFailedToast: '링크 복사에 실패했습니다.',
       vcardDownloadedToast: (name) => `${name}님의 연락처(vCard)가 다운로드되었습니다.`,
       newCardTitle: '새 명함 만들기',
-      newCardEmptyDesc: '등록된 내 명함이 없습니다. 첫 번째 럭셔리 디지털 명함을 만들어 보세요.',
+      newCardEmptyDesc: '등록된 내 명함이 없습니다. 첫 번째 디지털 명함을 만들어 보세요.',
       newCardEmptyCta: '지금 첫 명함 생성하기',
       newCardGhostDesc: '새로운 직함이나 소속 단체 명함을 추가합니다',
       addNewCardShort: '새 명함 추가',
       prevCard: '이전 명함',
       nextCard: '다음 명함',
+      carouselNavAria: '명함 탐색',
       gridMode: '목록 그리드 보기',
       carouselMode: '3D 캐러셀 보기',
     },
@@ -743,6 +794,56 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       licenses: '라이선스 · 오픈소스',
       business: '사업자 정보',
     },
+    pwaInstallModal: {
+      title: '이룸(eerum) 앱 설치',
+      subtitle: '홈 화면에 추가하여 네이티브 앱처럼 사용하세요',
+      alreadyInstalledTitle: '이미 앱이 설치되어 있습니다',
+      alreadyInstalledDesc: '현재 독립형(Standalone) PWA 환경에서 원활하게 실행 중입니다.',
+      instantInstallTitle: '원클릭 즉시 설치 지원',
+      instantInstallDesc:
+        '브라우저 주소창 없이 전체 화면으로 동작하며, 오프라인 환경에서도 안전하게 명함을 확인하고 공유할 수 있습니다.',
+      installNow: '지금 앱 설치하기',
+      inAppBrowserTitle: '인앱 브라우저에서는 기본 브라우저로 열어 주세요',
+      inAppBrowserDesc:
+        '카카오톡·인스타그램·네이버 등의 인앱 브라우저에서는 홈 화면 앱 설치가 제한됩니다. 아래 순서대로 기본 브라우저에서 열어 주세요.',
+      inAppBrowserStep1: '화면 우측 하단 또는 상단의 메뉴(⋮) · 공유 버튼을 누르세요.',
+      inAppBrowserStep2: "'다른 브라우저로 열기' 또는 'Safari로 열기'를 선택한 뒤 다시 설치를 진행해 주세요.",
+      copyAppUrl: '현재 앱 주소 복사하기',
+      iosIntro:
+        'iOS(아이폰/아이패드) Safari 브라우저에서는 아래 순서대로 간편하게 홈 화면에 추가할 수 있습니다:',
+      iosStep1Prefix: 'Safari 하단 툴바의',
+      iosStep1Strong: '공유',
+      iosStep1Suffix: '버튼 탭',
+      iosStep1Hint: '화면 하단 중앙의 네모 위 화살표 아이콘을 누릅니다.',
+      iosStep2Prefix: '',
+      iosStep2Strong: "'홈 화면에 추가'",
+      iosStep2Suffix: '선택',
+      iosStep2Hint: '공유 메뉴를 아래로 스크롤하여 홈 화면에 추가를 선택합니다.',
+      iosStep3Prefix: '우측 상단',
+      iosStep3Strong: "'추가'",
+      iosStep3Suffix: '탭',
+      iosStep3Hint: '홈 화면에 이룸 명함 아이콘이 생성되어 바로 실행됩니다.',
+      browserMenuTitle: '브라우저 메뉴에서 설치하기',
+      browserMenuStepPrefix: '브라우저 상단 주소창 우측의',
+      browserMenuIconStrong: '설치 아이콘(⊕ 또는 모니터 모양)',
+      browserMenuMid: '을 클릭하거나, 브라우저 메뉴(⋮)에서',
+      browserMenuOption1: "'앱 설치'",
+      browserMenuOr: '또는',
+      browserMenuOption2: "'홈 화면에 추가'",
+      browserMenuSuffix: '를 선택해 주세요.',
+      benefits: [
+        '오프라인 캐싱 및 신속한 명함 로딩',
+        '단독 앱 창 및 독립형 환경 지원',
+        '온디바이스 암호화 보관소 연동',
+      ],
+    },
+    exitModal: {
+      title: '앱을 종료하시겠어요?',
+      description: '현재 작업 중인 명함과 보관함 정보는 기기에 안전하게 저장되어 있습니다.',
+      stayButton: '계속 사용하기',
+      exitButton: '앱 종료',
+      browserCloseHint: '브라우저 탭 보안 정책으로 자동 종료가 제한됩니다. 탭을 닫아 주세요.',
+    },
     toasts: {
       sampleSaved: '체험 모드에 임시 저장되었습니다. 영구 보관하려면 로컬 계정을 만들어 주세요.',
       sampleDeleted: '체험 모드에서 명함이 삭제되었습니다.',
@@ -762,6 +863,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       lazyPinDismissed: '설정 메뉴에서 언제든 4자리 PIN을 설정할 수 있습니다.',
       pwaAlreadyInstalled: '이미 독립형 PWA 앱으로 설치되어 실행 중입니다.',
       pwaInstallSuccess: '앱이 성공적으로 설치되었습니다.',
+      swUpdateReady: '새 버전이 준비되었습니다.',
+      swUpdateAction: '새로고침',
       noMyCardForQuickQr: '등록된 내 명함이 없습니다. 먼저 명함을 만들어 주세요.',
       importedContacts: (count) => `${count}명의 연락처를 명함 보관함에 추가했습니다.`,
       sharedCardRequiresAccount: '로컬 계정을 만든 뒤 공유받은 명함을 보관함에 저장할 수 있습니다.',
@@ -847,7 +950,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       restoreBackup: 'Restore from Backup',
       deviceSync: 'Device Sync (P2P)',
       pwaInstall: 'Install App (PWA)',
+      pwaInstallReady: 'Ready',
       pwaInstalled: 'Installed',
+      installAppShort: 'Install',
       legalPrivacyTerms: 'Privacy · Terms · Licenses',
       resetLocalData: 'Reset Local Data',
       switchToVault: 'Switch to Vault',
@@ -862,10 +967,10 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       languageToggleAria: 'Switch language (Korean / English)',
     },
     welcome: {
-      sectionAria: 'eerum Local Account and Digital Business Card Studio',
-      eyebrow: 'Private Digital Identity Studio',
+      sectionAria: 'eerum Local Account and Digital Business Card',
+      eyebrow: 'On-Device Digital Business Card',
       titleKr: '',
-      heroSubLine1: 'Zero-server, on-device encrypted studio',
+      heroSubLine1: 'Zero-server, on-device encrypted vault',
       heroSubLine2: 'for your personal digital business cards and private vault.',
       existingAccountTitle: 'Sign In to Local Vault',
       accountCount: (count) => `${count} ${count === 1 ? 'account' : 'accounts'}`,
@@ -890,9 +995,9 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       yesterday: 'Yesterday',
       daysAgo: (days) => `${days}d ago`,
       features: [
-        { title: '3D Studio', sub: '3D Canvas / Custom Card' },
-        { title: 'Instant Share', sub: 'Offline QR / 300 DPI PDF' },
-        { title: 'Zero-Server Vault', sub: 'AES-256 / On-Device' },
+        { title: '3D Digital Card', sub: 'Custom · Scan · HTML Card' },
+        { title: 'Instant Share', sub: 'Offline QR · NFC · 300 DPI PDF' },
+        { title: 'On-Device Vault', sub: 'AES-256 · PIN · Biometrics' },
       ],
     },
     onboarding: {
@@ -955,6 +1060,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       addNewCardShort: 'New Card',
       prevCard: 'Previous Card',
       nextCard: 'Next Card',
+      carouselNavAria: 'Card navigation',
       gridMode: 'Grid View',
       carouselMode: '3D Carousel',
     },
@@ -1154,6 +1260,55 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       licenses: 'Licenses · Open Source',
       business: 'Business Info',
     },
+    pwaInstallModal: {
+      title: 'Install eerum App',
+      subtitle: 'Add to your home screen for a native app experience',
+      alreadyInstalledTitle: 'App Already Installed',
+      alreadyInstalledDesc: 'You are currently running in standalone PWA mode.',
+      instantInstallTitle: 'One-Click Instant Install',
+      instantInstallDesc:
+        'Runs full-screen without browser bars and lets you access and share your cards safely even offline.',
+      installNow: 'Install App Now',
+      inAppBrowserTitle: 'Open in Your Default Browser First',
+      inAppBrowserDesc:
+        'In-app browsers (such as KakaoTalk, Instagram, or Naver) restrict PWA installation. Open this page in Safari or Chrome to install.',
+      inAppBrowserStep1: 'Tap the menu (⋮) or Share icon in the browser bar.',
+      inAppBrowserStep2: 'Choose "Open in Browser" or "Open in Safari", then install again.',
+      copyAppUrl: 'Copy App URL',
+      iosIntro: 'On iOS Safari (iPhone/iPad), follow these steps to add eerum to your Home Screen:',
+      iosStep1Prefix: 'Tap',
+      iosStep1Strong: 'Share',
+      iosStep1Suffix: "in Safari's toolbar",
+      iosStep1Hint: 'Tap the square-with-arrow icon at the bottom center.',
+      iosStep2Prefix: 'Select',
+      iosStep2Strong: 'Add to Home Screen',
+      iosStep2Suffix: '',
+      iosStep2Hint: 'Scroll down in the Share sheet and tap Add to Home Screen.',
+      iosStep3Prefix: 'Tap',
+      iosStep3Strong: 'Add',
+      iosStep3Suffix: 'in the top right',
+      iosStep3Hint: 'The eerum icon will appear on your home screen for instant launch.',
+      browserMenuTitle: 'Install from Browser Menu',
+      browserMenuStepPrefix: 'Click the',
+      browserMenuIconStrong: 'Install icon (⊕ or monitor icon)',
+      browserMenuMid: 'in the address bar, or open the browser menu (⋮) and choose',
+      browserMenuOption1: 'Install App',
+      browserMenuOr: 'or',
+      browserMenuOption2: 'Add to Home Screen',
+      browserMenuSuffix: '.',
+      benefits: [
+        'Offline caching and instant card loading',
+        'Standalone app window experience',
+        'Integrated on-device encrypted vault',
+      ],
+    },
+    exitModal: {
+      title: 'Exit eerum?',
+      description: 'All your cards and vault data remain safely saved on this device.',
+      stayButton: 'Stay',
+      exitButton: 'Exit App',
+      browserCloseHint: 'Browser tab security prevents auto-closing. Please close this tab manually.',
+    },
     toasts: {
       sampleSaved: 'Saved temporarily in Sample Mode. Create a local account to keep it permanently.',
       sampleDeleted: 'Removed from Sample Mode.',
@@ -1173,6 +1328,8 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       lazyPinDismissed: 'You can configure a 4-digit PIN anytime in Settings.',
       pwaAlreadyInstalled: 'Already running as an installed standalone PWA.',
       pwaInstallSuccess: 'App installed successfully.',
+      swUpdateReady: 'A new version is ready.',
+      swUpdateAction: 'Refresh',
       noMyCardForQuickQr: 'No personal cards found. Please create a card first.',
       importedContacts: (count) => `Imported ${count} ${count === 1 ? 'contact' : 'contacts'} to your vault.`,
       sharedCardRequiresAccount: 'Create a local account first to save shared cards to your vault.',

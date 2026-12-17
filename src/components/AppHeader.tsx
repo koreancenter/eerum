@@ -42,6 +42,7 @@ export interface AppHeaderProps {
   isSettingsOpen: boolean;
   settingsMenuRef: React.RefObject<HTMLDivElement | null>;
   isPwaInstalled: boolean;
+  isPwaInstallable?: boolean;
   onTabChange: (nextTab: ActiveTab, targetMyCardId?: string) => void;
   onExitSampleToCreateAccount: () => void;
   onExitSample: () => void;
@@ -60,6 +61,8 @@ export interface AppHeaderProps {
   onOpenLegal?: (doc: LegalDocType) => void;
   onOpenReset: () => void;
   onShowToast: (msg: string) => void;
+  isPublicInfoPage?: boolean;
+  onNavigatePath?: (path: string) => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -78,6 +81,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   isSettingsOpen,
   settingsMenuRef,
   isPwaInstalled,
+  isPwaInstallable = false,
   onTabChange,
   onExitSampleToCreateAccount,
   onExitSample,
@@ -96,6 +100,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenLegal,
   onOpenReset,
   onShowToast,
+  isPublicInfoPage = false,
+  onNavigatePath,
 }) => {
   const { t } = useLocale();
   const [isAccountMenuOpen, setIsAccountMenuOpen] = useState<boolean>(false);
@@ -136,23 +142,37 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         /* Public Unauthenticated Visitor Header: Muted Brand Watermark Only */
         <>
           <div className="w-full flex items-center justify-center py-0.5 header-brand-mark">
-            <span className="text-xs text-[var(--app-text-muted)] tracking-widest uppercase font-medium select-none font-sans">
-              GOGUMA CARD STUDIO
+            <span className="text-xs text-[var(--app-text-muted)] tracking-[0.14em] uppercase font-medium select-none font-sans">
+              eerum
             </span>
           </div>
           <div className="hidden header-landscape-mini items-center bg-[var(--app-surface)] border border-[var(--app-border)] rounded-full px-3 py-1 shadow-[var(--app-shadow)]">
-            <span className="text-[10px] font-semibold text-[var(--app-text)] tracking-widest uppercase">
-              GOGUMA
+            <span className="text-[10px] font-semibold text-[var(--app-text)] tracking-[0.14em] uppercase">
+              eerum
             </span>
           </div>
         </>
-      ) : isLoggedOutLanding ? (
-        /* Minimal Unauthenticated Welcome Header: Theme Selector + Locale + About */
+      ) : isLoggedOutLanding || isPublicInfoPage ? (
+        /* Minimal Unauthenticated Welcome & Public Info Header: Theme Selector + Locale + About */
         <>
           <div className="flex items-center gap-2 header-full-nav">
-            <span className="text-sm font-black tracking-tight text-[var(--app-text)] select-none">
-              eerum
-            </span>
+            {onNavigatePath ? (
+              <a
+                href="/"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePath('/');
+                }}
+                className="text-sm font-black tracking-tight text-[var(--app-text)] hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
+              >
+                eerum
+              </a>
+            ) : (
+              <span className="text-sm font-black tracking-tight text-[var(--app-text)] select-none">
+                eerum
+              </span>
+            )}
             <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--app-text-muted)]">
               {t.header.landingSubtitle}
             </span>
@@ -161,16 +181,47 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-h-[32px] header-full-nav">
             <AppThemeSelector />
             <LocaleToggle />
-            <button
-              type="button"
-              onClick={onOpenAbout}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              title={t.header.aboutFull}
-              aria-label={t.header.aboutShort}
-            >
-              <Compass className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">{t.header.aboutShort}</span>
-            </button>
+            {!isPwaInstalled && (
+              <button
+                type="button"
+                onClick={onClickPwaInstall}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={t.header.pwaInstall}
+                aria-label={t.header.pwaInstall}
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.header.installAppShort}</span>
+              </button>
+            )}
+            {onNavigatePath ? (
+              <a
+                href={isPublicInfoPage ? '/' : '/about'}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  onNavigatePath(isPublicInfoPage ? '/' : '/about');
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={isPublicInfoPage ? t.common.back : t.header.aboutFull}
+                aria-label={isPublicInfoPage ? t.common.back : t.header.aboutShort}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">
+                  {isPublicInfoPage ? t.common.back : t.header.aboutShort}
+                </span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenAbout}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                title={t.header.aboutFull}
+                aria-label={t.header.aboutShort}
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.header.aboutShort}</span>
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -519,17 +570,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                           onCloseSettings();
                           onClickPwaInstall();
                         }}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                          <span>{t.header.pwaInstall}</span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                          <span className="truncate">{t.header.pwaInstall}</span>
                         </div>
-                        {isPwaInstalled && (
-                          <span className="text-[10px] text-emerald-600 bg-emerald-500/15 px-1.5 py-0.5 rounded font-medium border border-emerald-500/25">
+                        {isPwaInstalled ? (
+                          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                             {t.header.pwaInstalled}
                           </span>
-                        )}
+                        ) : isPwaInstallable ? (
+                          <span className="text-[11px] font-semibold text-[var(--app-accent)] shrink-0">
+                            {t.header.pwaInstallReady}
+                          </span>
+                        ) : null}
                       </button>
 
                       <div className="my-1 border-t border-[var(--app-border)]" />

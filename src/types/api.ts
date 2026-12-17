@@ -68,7 +68,7 @@ export type PostSyncWalletResponse =
   | PostSyncWalletSuccessResponse
   | ApiErrorResponse;
 
-export const SYNC_ID_PATTERN = /^[a-zA-Z0-9_-]{3,64}$/;
+export const SYNC_ID_PATTERN = /^[a-zA-Z0-9_-]{16,64}$/;
 
 export function isValidSyncId(value: unknown): value is string {
   return typeof value === 'string' && SYNC_ID_PATTERN.test(value.trim());

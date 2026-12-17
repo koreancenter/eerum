@@ -111,9 +111,8 @@ export async function setAppPin(pin: string, accountId?: string | null): Promise
   const vaultToken = await createPinVerificationToken(pin);
   localStorage.setItem(tokenKey, vaultToken);
 
-  // 2. Also keep salted SHA-256 fallback hash
-  const legacyHash = await hashPin(pin);
-  localStorage.setItem(hashKey, legacyHash);
+  // 2. Purge any weak legacy static-salted SHA-256 PIN hash
+  localStorage.removeItem(hashKey);
 
   // 3. Mark session unlocked, cache active session PIN for encryption, and record verification timestamp
   setActiveSessionKey(null, pin);
@@ -164,16 +163,24 @@ export async function verifyPin(
   if (token) {
     const verification = await verifyPinWithToken(pin, token, { activateSession });
     matched = verification.valid;
+    if (matched && legacyHash) {
+      const hashKey = getAccountPinHashKey(resolvedId);
+      if (hashKey) localStorage.removeItem(hashKey);
+    }
   }
-  // 2. Fallback: Verify SHA-256 hash and transparently upgrade
+  // 2. Fallback: Verify legacy SHA-256 hash once, transparently upgrade to PBKDF2, and purge legacy hash
   else if (legacyHash) {
     const enteredHash = await hashPin(pin);
     matched = legacyHash === enteredHash;
     if (matched) {
       const tokenKey = getAccountPinTokenKey(resolvedId);
+      const hashKey = getAccountPinHashKey(resolvedId);
       if (tokenKey) {
         const newToken = await createPinVerificationToken(pin);
         localStorage.setItem(tokenKey, newToken);
+      }
+      if (hashKey) {
+        localStorage.removeItem(hashKey);
       }
       if (activateSession) {
         setActiveSessionKey(null, pin);

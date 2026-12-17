@@ -232,7 +232,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">3. Zero Third-Party Sharing or Tracking</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      This studio contains no third-party marketing trackers, analytics scripts, or behavioral telemetry such as Google Analytics or Meta Pixel. Your activity stays strictly private.
+                      eerum contains no third-party marketing trackers, analytics scripts, or behavioral telemetry such as Google Analytics or Meta Pixel. Your activity stays strictly private.
                     </p>
                   </section>
 
@@ -281,7 +281,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">3. 제3자 제공 및 외부 추적 도구 부존재</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      본 스튜디오는 구글 애널리틱스, 페이스북 픽셀 등 일체의 제3자 마케팅 트래커나 사용자 행동 추적 스크립트를 탑재하지 않습니다. 이용자의 활동은 온전히 비공개 상태로 유지됩니다.
+                      이룸(eerum)은 구글 애널리틱스, 페이스북 픽셀 등 일체의 제3자 마케팅 트래커나 사용자 행동 추적 스크립트를 탑재하지 않습니다. 이용자의 활동은 온전히 비공개 상태로 유지됩니다.
                     </p>
                   </section>
 
@@ -310,35 +310,35 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">Article 1 (Purpose)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      These Terms govern the conditions, rights, and obligations for using the local-first digital business card creation, management, and sharing platform provided by the Digital Business Card Studio (the &quot;Studio&quot;).
+                      These Terms govern the conditions, rights, and obligations for using the local-first digital business card creation, management, and sharing service provided by eerum (&quot;eerum&quot;).
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">Article 2 (No-Registration Local Architecture)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      The Studio is designed to run immediately within your browser without cloud sign-up or external login. You may freely create and manage business cards directly on your own device.
+                      eerum is designed to run immediately within your browser without cloud sign-up or external login. You may freely create and manage business cards directly on your own device.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">Article 3 (User Backup Responsibility)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      Because the Studio stores no personal data on central servers, we recommend creating periodic [Export / Backup] archives or using [Device P2P Sync] to prevent loss from browser resets or device replacement.
+                      Because eerum stores no personal data on central servers, we recommend creating periodic [Export / Backup] archives or using [Device P2P Sync] to prevent loss from browser resets or device replacement.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">Article 4 (Intellectual Property)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      All copyright and ownership of card content and printable PDF outputs you create belong exclusively to you. The Studio claims no ownership or commercial rights over your card content.
+                      All copyright and ownership of card content and printable PDF outputs you create belong exclusively to you. eerum claims no ownership or commercial rights over your card content.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">Article 5 (Disclaimer)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      The Studio is not responsible for the accuracy of information entered by users or any disputes arising from transactions or card exchanges between users.
+                      eerum is not responsible for the accuracy of information entered by users or any disputes arising from transactions or card exchanges between users.
                     </p>
                   </section>
                 </div>
@@ -358,35 +358,35 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">제1조 (목적)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      본 약관은 디지털 명함 스튜디오(이하 "스튜디오")가 제공하는 로컬 퍼스트 기반 디지털 명함 제작, 관리 및 공유 플랫폼의 이용 조건과 권리·의무를 규정함을 목적으로 합니다.
+                      본 약관은 디지털 명함 서비스 이룸(이하 &quot;이룸&quot;)이 제공하는 로컬 퍼스트 기반 디지털 명함 제작, 관리 및 공유 플랫폼의 이용 조건과 권리·의무를 규정함을 목적으로 합니다.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">제2조 (회원가입 없는 로컬 아키텍처)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      스튜디오는 복잡한 계정 가입 및 로그인 절차 없이 모든 기능이 이용자의 브라우저 내에서 즉시 동작하도록 설계되었습니다. 이용자는 본인의 단말기 환경에서 자유롭게 명함을 생성하고 관리할 수 있습니다.
+                      이룸은 복잡한 계정 가입 및 로그인 절차 없이 모든 기능이 이용자의 브라우저 내에서 즉시 동작하도록 설계되었습니다. 이용자는 본인의 단말기 환경에서 자유롭게 명함을 생성하고 관리할 수 있습니다.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">제3조 (이용자의 데이터 보관 책임)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      스튜디오는 중앙 서버에 개인 데이터를 보관하지 않으므로, 브라우저 데이터 강제 초기화나 단말기 분실 시 데이터 유실에 대비하여 정기적인 [내보내기(Export)] 또는 [기기 동기화] 기능을 활용하시기를 권장합니다.
+                      이룸은 중앙 서버에 개인 데이터를 보관하지 않으므로, 브라우저 데이터 강제 초기화나 단말기 분실 시 데이터 유실에 대비하여 정기적인 [내보내기(Export)] 또는 [기기 동기화] 기능을 활용하시기를 권장합니다.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">제4조 (지적재산권 및 출력물 권리)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      이용자가 입력하여 생성한 명함 콘텐츠 및 인쇄용 PDF 출력물의 저작권은 전적으로 이용자 본인에게 귀속됩니다. 스튜디오는 이용자의 명함 콘텐츠에 대해 어떠한 소유권이나 상업적 권리도 주장하지 않습니다.
+                      이용자가 입력하여 생성한 명함 콘텐츠 및 인쇄용 PDF 출력물의 저작권은 전적으로 이용자 본인에게 귀속됩니다. 이룸은 이용자의 명함 콘텐츠에 대해 어떠한 소유권이나 상업적 권리도 주장하지 않습니다.
                     </p>
                   </section>
 
                   <section className="space-y-1">
                     <h4 className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">제5조 (면책 조항)</h4>
                     <p className="text-[var(--app-text-muted)]">
-                      스튜디오는 이용자가 입력한 정보의 정확성이나 이용자 간의 거래 및 명함 교환으로 인해 발생하는 법적 분쟁에 대해 책임을 지지 않습니다.
+                      이룸은 이용자가 입력한 정보의 정확성이나 이용자 간의 거래 및 명함 교환으로 인해 발생하는 법적 분쟁에 대해 책임을 지지 않습니다.
                     </p>
                   </section>
                 </div>
@@ -492,8 +492,8 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                   </h4>
                   <p className="text-[var(--app-text-muted)] text-[11px] mt-0.5">
                     {isEn
-                      ? 'This studio includes the following open-source libraries and complies with their respective license terms.'
-                      : '본 디지털 명함 스튜디오는 다음 오픈소스 라이브러리를 포함하고 있으며, 각 저작권자의 라이선스 조항을 준수합니다.'}
+                      ? 'eerum includes the following open-source libraries and complies with their respective license terms.'
+                      : '이룸(eerum)은 다음 오픈소스 라이브러리를 포함하고 있으며, 각 저작권자의 라이선스 조항을 준수합니다.'}
                   </p>
                 </div>
 

@@ -15,6 +15,7 @@ export interface ModalManager {
   isPrintOpen: boolean;
   isExportOpen: boolean;
   isScanOpen: boolean;
+  scanEditingCard: StoredCard | null;
   isEditorOpen: boolean;
   isCreatingCard: boolean;
   editingCard: StoredCard | null;
@@ -54,7 +55,7 @@ export interface ModalManager {
   closePrint: () => void;
   openExport: (fromShare?: boolean) => void;
   closeExport: () => void;
-  openScan: () => void;
+  openScan: (cardToEdit?: StoredCard | null) => void;
   closeScan: () => void;
   openImportContacts: () => void;
   closeImportContacts: () => void;
@@ -99,6 +100,7 @@ export function useModalState(): ModalManager {
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isScanOpen, setIsScanOpen] = useState(false);
+  const [scanEditingCard, setScanEditingCard] = useState<StoredCard | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
   const [editingCard, setEditingCard] = useState<StoredCard | null>(null);
@@ -243,8 +245,14 @@ export function useModalState(): ModalManager {
     }
   }, []);
 
-  const openScan = useCallback(() => setIsScanOpen(true), []);
-  const closeScan = useCallback(() => setIsScanOpen(false), []);
+  const openScan = useCallback((cardToEdit?: StoredCard | null) => {
+    setScanEditingCard(cardToEdit || null);
+    setIsScanOpen(true);
+  }, []);
+  const closeScan = useCallback(() => {
+    setIsScanOpen(false);
+    setScanEditingCard(null);
+  }, []);
   const openImportContacts = useCallback(() => setIsImportContactsOpen(true), []);
   const closeImportContacts = useCallback(() => setIsImportContactsOpen(false), []);
 
@@ -315,6 +323,7 @@ export function useModalState(): ModalManager {
     setIsPrintOpen(false);
     setIsExportOpen(false);
     setIsScanOpen(false);
+    setScanEditingCard(null);
     setIsImportContactsOpen(false);
     setIsEditorOpen(false);
     setIsSyncOpen(false);
@@ -341,6 +350,7 @@ export function useModalState(): ModalManager {
     isPrintOpen,
     isExportOpen,
     isScanOpen,
+    scanEditingCard,
     isImportContactsOpen,
     isEditorOpen,
     isCreatingCard,

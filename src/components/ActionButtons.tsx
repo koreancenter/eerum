@@ -63,7 +63,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   const { t } = useLocale();
   const phoneTarget = data.phoneRaw || data.phone?.replace(/[^0-9+]/g, '');
   const iconButtonClass =
-    'w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]';
+    'w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] shrink-0';
 
   const safeWebsiteUrl = sanitizeExternalUrl(data.website);
 
@@ -128,7 +128,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
 
   return (
     <div
-      className="flex items-center justify-center gap-1.5 sm:gap-2.5 py-1"
+      className="flex flex-wrap items-center justify-center gap-1 sm:gap-2 py-1 max-w-full px-2"
       role="toolbar"
       aria-label={t.cardActions.toolbarAria}
     >
@@ -212,7 +212,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
               aria-pressed={isMemoOpen}
               className={`relative ${
                 isMemoOpen
-                  ? 'w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--app-highlight)] text-[var(--app-highlight-fg)] ring-1 ring-[var(--app-border)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]'
+                  ? 'w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-[var(--app-highlight)] text-[var(--app-highlight-fg)] ring-1 ring-[var(--app-border)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] shrink-0'
                   : iconButtonClass
               }`}
               title={isMemoOpen ? t.cardActions.memoClose : t.cardActions.memoOpen}

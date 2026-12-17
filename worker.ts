@@ -1,15 +1,22 @@
 /**
- * Production Serverless Edge Worker for Korean Center Digital Card Studio
+ * Production Serverless Edge Worker for eerum Digital Business Card Platform
  * Configured as the single authoritative serverless entry point via wrangler.toml (main = "worker.ts").
  * Enforces Zero-Trust parameter binding on Cloudflare D1 with zero string concatenation,
  * SHA-256 ownerKey verification on public slug updates, and strict wallet sync isolation.
  */
 
+import type { StoredCard } from './src/types/card';
 import { D1StorageAdapter } from './server/d1Storage';
+import {
+  buildRobotsTxt,
+  buildSitemapXml,
+  renderSeoHtml,
+} from './server/seoHtml';
 import {
   buildUpsertInputFromPayload,
   constantTimeEqual,
   hashOwnerKeySha256,
+  sanitizeWalletCardsForStorage,
   type D1DatabaseLike,
 } from './server/storageTypes';
 import {
@@ -47,6 +54,7 @@ export interface Env {
   P2P_SIGNAL_KV?: KVNamespaceLike;
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   BASE_DOMAIN?: string;
+  GOOGLE_SITE_VERIFICATION?: string;
 }
 
 const MAX_BODY_BYTES = 3 * 1024 * 1024; // 3MB
@@ -73,12 +81,7 @@ function extractEdgeClientIp(request: Request): string {
   if (cfIp && cfIp.trim()) {
     return cfIp.trim().slice(0, 128);
   }
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded && forwarded.trim()) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first.slice(0, 128);
-  }
-  return 'unknown';
+  return 'edge-client';
 }
 
 function checkEdgeP2PRateLimit(
@@ -269,26 +272,48 @@ function jsonResponse<T>(body: T, headers: Record<string, string>, status = 200)
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function buildApiCorsHeaders(request: Request, env: Env, url: URL): Record<string, string> {
+  const baseDomain = (env.BASE_DOMAIN || 'eerum.goguma.app').toLowerCase();
+  const origin = request.headers.get('origin');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex',
+    'Vary': 'Origin',
+  };
+
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      const isTrusted =
+        originUrl.origin === url.origin ||
+        isPlatformDomain(originUrl.hostname, baseDomain);
+      if (isTrusted) {
+        headers['Access-Control-Allow-Origin'] = originUrl.origin;
+        headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+        headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Owner-Key';
+      }
+    } catch {
+      // Omit CORS headers for malformed origins
+    }
+  }
+
+  return headers;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const storage = new D1StorageAdapter(env.DB);
-
-    const corsHeaders: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Owner-Key',
-    };
+    const corsHeaders = buildApiCorsHeaders(request, env, url);
 
     if (request.method === 'OPTIONS') {
-      return new Response(null, { headers: corsHeaders });
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    // 0. Search Engine Crawlers & Lighthouse SEO (robots.txt and sitemap.xml)
+    // 0. Search Engine Crawlers (robots.txt and sitemap.xml)
     if (url.pathname === '/robots.txt' && request.method === 'GET') {
-      const robotsTxt = `User-agent: *\nAllow: /\n\nSitemap: https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/sitemap.xml\n`;
-      return new Response(robotsTxt, {
+      return new Response(buildRobotsTxt(env.BASE_DOMAIN), {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'public, max-age=86400',
@@ -297,22 +322,13 @@ export default {
     }
 
     if (url.pathname === '/sitemap.xml' && request.method === 'GET') {
-      const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://${env.BASE_DOMAIN || 'eerum.goguma.app'}/card/master</loc>
-    <lastmod>2026-11-11</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-</urlset>`;
-      return new Response(sitemapXml, {
+      let publicCards: StoredCard[] = [];
+      try {
+        publicCards = await storage.listPublicCards(100);
+      } catch {
+        publicCards = [];
+      }
+      return new Response(buildSitemapXml(env.BASE_DOMAIN, publicCards), {
         headers: {
           'Content-Type': 'application/xml; charset=utf-8',
           'Cache-Control': 'public, max-age=86400',
@@ -325,14 +341,30 @@ export default {
       return jsonResponse(
         {
           status: 'ok',
-          service: 'Korean Center Card Studio',
-          architecture: 'Zero-AI Local-First & Quiet Luxury Minimalist',
-          runtime: 'Cloudflare Edge Worker (Unified Serverless Entry Point)',
+          service: 'eerum',
+          architecture: 'Local-First On-Device Vault',
+          runtime: 'Cloudflare Edge Worker',
           storage: storage.kind,
           timestamp: new Date().toISOString(),
         },
         corsHeaders
       );
+    }
+
+    // Apply edge IP rate limiting on all API mutation/lookup routes
+    if (
+      url.pathname === '/api/cards' ||
+      url.pathname === '/api/resolve' ||
+      url.pathname === '/api/sync'
+    ) {
+      const apiRate = checkEdgeP2PRateLimit(request);
+      if (!apiRate.allowed) {
+        return jsonResponse(
+          createApiError('Too many requests. Please try again later.'),
+          { ...corsHeaders, ...apiRate.headers },
+          429
+        );
+      }
     }
 
     // 2. Direct Card Resolution: GET /api/resolve?slug=... or ?domain=...
@@ -427,8 +459,11 @@ export default {
           return jsonResponse<GetCardsResponse>({ success: true, card }, corsHeaders);
         }
 
-        const cards = await storage.listPublicCards(50);
-        return jsonResponse<GetCardsResponse>({ success: true, cards }, corsHeaders);
+        return jsonResponse<GetCardsResponse>(
+          createApiError('Query parameter "slug" or "domain" is required'),
+          corsHeaders,
+          400
+        );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Query failed';
         return jsonResponse<GetCardsResponse>(createApiError(message), corsHeaders, 500);
@@ -571,11 +606,12 @@ export default {
 
     // 5. Cross-Device Anonymous Sync: GET /api/sync?id=sync_xxxx
     if (url.pathname === '/api/sync' && request.method === 'GET') {
+      const noStoreSyncHeaders = { ...corsHeaders, 'Cache-Control': 'no-store' };
       const rawSyncId = url.searchParams.get('id') || '';
       if (!isValidSyncId(rawSyncId)) {
         return jsonResponse<GetSyncWalletResponse>(
           createApiError('Sync ID invalid or missing'),
-          corsHeaders,
+          noStoreSyncHeaders,
           400
         );
       }
@@ -586,13 +622,13 @@ export default {
         const cards = await storage.getWallet(syncId);
         return jsonResponse<GetSyncWalletResponse>(
           { success: true, syncId, cards },
-          corsHeaders
+          noStoreSyncHeaders
         );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Sync fetch failed';
         return jsonResponse<GetSyncWalletResponse>(
           createApiError(message),
-          corsHeaders,
+          noStoreSyncHeaders,
           500
         );
       }
@@ -600,12 +636,13 @@ export default {
 
     // 6. Cross-Device Anonymous Sync: POST /api/sync (Strictly isolated to wallets table)
     if (url.pathname === '/api/sync' && request.method === 'POST') {
+      const noStoreSyncHeaders = { ...corsHeaders, 'Cache-Control': 'no-store' };
       try {
         const parsed = await readJsonWithLimit(request);
         if (!parsed.ok) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError(parsed.error),
-            corsHeaders,
+            noStoreSyncHeaders,
             parsed.status
           );
         }
@@ -616,7 +653,7 @@ export default {
         if (!isValidSyncId(rawSyncId) || !Array.isArray(cards)) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError('Valid Sync ID and cards array required'),
-            corsHeaders,
+            noStoreSyncHeaders,
             400
           );
         }
@@ -624,23 +661,24 @@ export default {
         if (cards.length > MAX_SYNC_CARDS) {
           return jsonResponse<PostSyncWalletResponse>(
             createApiError(`Sync payload exceeds maximum of ${MAX_SYNC_CARDS} cards`),
-            corsHeaders,
+            noStoreSyncHeaders,
             400
           );
         }
 
         const syncId = rawSyncId.trim();
-        await storage.saveWallet(syncId, cards as never[]);
+        const sanitizedCards = sanitizeWalletCardsForStorage(cards);
+        await storage.saveWallet(syncId, sanitizedCards);
 
         return jsonResponse<PostSyncWalletResponse>(
-          { success: true, syncId, count: cards.length },
-          corsHeaders
+          { success: true, syncId, count: sanitizedCards.length },
+          noStoreSyncHeaders
         );
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Sync save failed';
         return jsonResponse<PostSyncWalletResponse>(
           createApiError(message),
-          corsHeaders,
+          noStoreSyncHeaders,
           500
         );
       }
@@ -830,28 +868,54 @@ export default {
       );
     }
 
-    // 7. Static Asset Fallback (Vite Single Page App with /card/:slug route support)
+    // 7. Static Asset Fallback & Per-Route SSR SEO Rendering
     if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
-      const assetRes = await env.ASSETS.fetch(request);
-      if (
-        assetRes.status === 404 &&
-        request.method === 'GET' &&
-        !url.pathname.startsWith('/api/')
-      ) {
-        const spaRequest = new Request(new URL('/index.html', request.url), request);
-        const spaRes = await env.ASSETS.fetch(spaRequest);
-        const headers = new Headers(spaRes.headers);
-        headers.set(
-          'Cache-Control',
-          'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
-        );
-        headers.set('X-Content-Type-Options', 'nosniff');
-        return new Response(spaRes.body, { status: 200, headers });
+      const isRootHtmlRequest = url.pathname === '/' || url.pathname === '/index.html';
+      const hasStaticExtension =
+        !isRootHtmlRequest && /\.[a-zA-Z0-9]+$/.test(url.pathname);
+
+      if (request.method === 'GET' && !url.pathname.startsWith('/api/') && !hasStaticExtension) {
+        const assetRes = await env.ASSETS.fetch(request);
+        if (assetRes.ok && !isRootHtmlRequest) {
+          return assetRes;
+        }
+
+        const spaRequest = isRootHtmlRequest && assetRes.ok
+          ? null
+          : new Request(new URL('/index.html', request.url), {
+              method: 'GET',
+              headers: request.headers,
+            });
+        const htmlRes = spaRequest ? await env.ASSETS.fetch(spaRequest) : assetRes;
+        if (htmlRes.ok) {
+          const templateHtml = await htmlRes.text();
+          const rendered = await renderSeoHtml({
+            templateHtml,
+            requestUrl: request.url,
+            headersHost: request.headers.get('host'),
+            baseDomain: env.BASE_DOMAIN,
+            googleSiteVerification: env.GOOGLE_SITE_VERIFICATION,
+            storage,
+          });
+          const headers = new Headers(htmlRes.headers);
+          headers.set('Content-Type', 'text/html; charset=utf-8');
+          headers.set(
+            'Cache-Control',
+            rendered.status === 404
+              ? 'no-store'
+              : 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
+          );
+          headers.set('X-Content-Type-Options', 'nosniff');
+          return new Response(rendered.html, { status: rendered.status, headers });
+        }
       }
 
+      const assetRes = await env.ASSETS.fetch(request);
       if (assetRes.ok) {
         const headers = new Headers(assetRes.headers);
-        if (url.pathname.startsWith('/assets/')) {
+        if (url.pathname === '/sw.js' || /^\/workbox-.*\.js$/.test(url.pathname)) {
+          headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (url.pathname.startsWith('/assets/')) {
           headers.set('Cache-Control', 'public, max-age=31536000, immutable');
         } else if (
           url.pathname === '/manifest.webmanifest' ||
@@ -864,12 +928,6 @@ export default {
           url.pathname.endsWith('.ico')
         ) {
           headers.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
-        } else if (url.pathname === '/' || url.pathname === '/index.html') {
-          headers.set(
-            'Cache-Control',
-            'public, max-age=0, s-maxage=300, stale-while-revalidate=86400'
-          );
-          headers.set('X-Content-Type-Options', 'nosniff');
         }
         return new Response(assetRes.body, { status: assetRes.status, headers });
       }
