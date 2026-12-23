@@ -392,7 +392,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--app-overlay)] backdrop-blur-xl overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--app-overlay)] backdrop-blur-xl animate-in fade-in duration-200"
       onClick={onClose}
     >
       {/* Single Minimalist Modal Surface */}
@@ -400,7 +400,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={t.modals.shareAria}
-        className="relative w-full max-w-[380px] sm:max-w-[400px] max-h-[92dvh] overflow-y-auto bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded-3xl px-5 py-6 sm:px-7 sm:py-7 shadow-[var(--app-shadow)] flex flex-col items-center my-auto"
+        className="relative w-full max-w-[380px] sm:max-w-[400px] max-h-[92dvh] overflow-y-auto overscroll-contain bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded-3xl px-5 py-6 sm:px-7 sm:py-7 shadow-[var(--app-shadow)] flex flex-col items-center"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button with >= 40px touch hitbox */}

@@ -1313,6 +1313,50 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeTab, vault.selectedVaultCard, isPublicExternalView]);
 
+  // Global modal scroll-lock & scrollbar-width compensation (covers all modals, including nested VaultView overlays)
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    let prevBodyPaddingRight = '';
+    let isLocked = false;
+
+    const syncModalLock = () => {
+      const hasOpenModal = Boolean(document.querySelector('[aria-modal="true"]'));
+      if (hasOpenModal && !isLocked) {
+        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+        prevBodyPaddingRight = document.body.style.paddingRight;
+        if (scrollbarWidth > 0) {
+          document.body.style.paddingRight = `${scrollbarWidth}px`;
+        }
+        document.documentElement.setAttribute('data-modal-open', 'true');
+        document.body.setAttribute('data-modal-open', 'true');
+        isLocked = true;
+      } else if (!hasOpenModal && isLocked) {
+        document.documentElement.removeAttribute('data-modal-open');
+        document.body.removeAttribute('data-modal-open');
+        document.body.style.paddingRight = prevBodyPaddingRight;
+        isLocked = false;
+      }
+    };
+
+    syncModalLock();
+    const observer = new MutationObserver(syncModalLock);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-modal'],
+    });
+
+    return () => {
+      observer.disconnect();
+      if (isLocked) {
+        document.documentElement.removeAttribute('data-modal-open');
+        document.body.removeAttribute('data-modal-open');
+        document.body.style.paddingRight = prevBodyPaddingRight;
+      }
+    };
+  }, []);
+
   const isMyCardTabActive = !isPublicExternalView && activeTab === 'my-card';
   const isVaultTabActive = !isPublicExternalView && activeTab === 'vault';
   const isVaultDetailActive =
@@ -2151,7 +2195,10 @@ export default function App() {
             <span>{toastMessage}</span>
           </div>
         )}
+      </div>
 
+      {/* GLOBAL MODAL LAYER (Rendered outside #screen-app-container to avoid overflow/flex jitter) */}
+      <div className="no-print modal-layer">
         {/* Declarative Centralized Modals Container */}
         {((vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount)) ||
           (isSamplePreview && sampleIsLocked && Boolean(samplePin)) ||

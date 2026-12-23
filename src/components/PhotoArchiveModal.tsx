@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { StoredCard } from '../types/card';
 import {
   Camera,
@@ -308,9 +309,9 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       document.body.removeChild(a);
     };
 
-    return (
+    const lightboxContent = (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200"
+        className="modal-layer fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200"
         onClick={onClose}
       >
         <div
@@ -480,6 +481,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         </div>
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(lightboxContent, document.body) : lightboxContent;
   }
 
   // CAPTURE / ARCHIVE INPUT MODE
@@ -1136,9 +1138,9 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     </div>
   );
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[var(--app-overlay)] backdrop-blur-xl animate-in fade-in duration-200"
+      className="modal-layer fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[var(--app-overlay)] backdrop-blur-xl animate-in fade-in duration-200"
       onClick={handleSafeClose}
     >
       <div
@@ -1146,7 +1148,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         aria-modal="true"
         aria-label={isEditMode ? (isEn ? 'Edit Contact Card' : '보관 명함 편집') : (isEn ? 'Add Card' : '명함 추가')}
         aria-busy={isProcessing}
-        className="relative w-full max-w-xl sm:max-w-2xl min-h-[580px] sm:min-h-[620px] max-h-[90dvh] flex flex-col rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-[var(--app-shadow)] overflow-hidden"
+        className="relative w-full max-w-xl sm:max-w-2xl sm:min-h-[580px] max-h-[90dvh] flex flex-col rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-[var(--app-shadow)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Loading Overlay: blocks duplicate touches while cropAndCompressCardImage runs */}
@@ -2125,4 +2127,6 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

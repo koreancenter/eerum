@@ -486,7 +486,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       pwaInstallReady: '설치 가능',
       pwaInstalled: '설치됨',
       installAppShort: '앱 설치',
-      legalPrivacyTerms: '개인정보처리방침 · 약관 · 라이선스',
+      legalPrivacyTerms: '개인정보처리방침 외',
       resetLocalData: '로컬 데이터 초기화',
       switchToVault: '보관함으로 전환',
       switchToMyCard: '내 명함으로 전환',

@@ -563,8 +563,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
                           >
-                            <Compass className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                            <span>{t.header.aboutFull}</span>
+                            <Compass className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                            <span className="whitespace-nowrap">{t.header.aboutFull}</span>
                           </a>
 
                           <a
@@ -577,8 +577,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                             }}
                             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
                           >
-                            <FileText className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                            <span>{t.header.legalPrivacyTerms}</span>
+                            <FileText className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                            <span className="whitespace-nowrap">{t.header.legalPrivacyTerms}</span>
                           </a>
                         </>
                       )}

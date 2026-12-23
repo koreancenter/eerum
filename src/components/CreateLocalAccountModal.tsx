@@ -71,7 +71,7 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
     void isBiometricSupported().then((supported) => setBioSupported(supported));
 
     const timer = window.setTimeout(() => {
-      nameInputRef.current?.focus();
+      nameInputRef.current?.focus({ preventScroll: true });
     }, 60);
     return () => window.clearTimeout(timer);
   }, [isOpen, sampleDraftCount]);

@@ -69,14 +69,14 @@ export const QrModal: React.FC<QrModalProps> = ({ isOpen, onClose, data }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--app-overlay)] backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={isEn ? 'Digital Card QR Code' : '디지털 명함 QR 코드'}
-        className="relative w-full max-w-[380px] sm:max-w-[400px] max-h-[92dvh] overflow-y-auto rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] px-5 py-6 sm:px-7 sm:py-7 text-[var(--app-text)] shadow-2xl flex flex-col items-center my-auto"
+        className="relative w-full max-w-[380px] sm:max-w-[400px] max-h-[92dvh] overflow-y-auto overscroll-contain rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] px-5 py-6 sm:px-7 sm:py-7 text-[var(--app-text)] shadow-2xl flex flex-col items-center"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}

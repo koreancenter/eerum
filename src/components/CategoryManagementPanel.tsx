@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Plus,
@@ -86,7 +87,7 @@ export const CategoryManagementPanel: React.FC<CategoryManagementPanelProps> = (
 
     if (focusAddOnOpen) {
       const timer = window.setTimeout(() => {
-        addInputRef.current?.focus();
+        addInputRef.current?.focus({ preventScroll: true });
       }, 60);
       return () => window.clearTimeout(timer);
     }
@@ -251,9 +252,9 @@ export const CategoryManagementPanel: React.FC<CategoryManagementPanelProps> = (
 
   const canMergeOrDelete = categories.length > 1;
 
-  return (
+  const panelContent = (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[var(--app-overlay)] backdrop-blur-sm animate-in fade-in duration-150"
+      className="modal-layer fixed inset-0 z-50 flex justify-end bg-[var(--app-overlay)] backdrop-blur-sm animate-in fade-in duration-150"
       onClick={onClose}
     >
       <aside
@@ -599,4 +600,6 @@ export const CategoryManagementPanel: React.FC<CategoryManagementPanelProps> = (
       </aside>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(panelContent, document.body) : panelContent;
 };
