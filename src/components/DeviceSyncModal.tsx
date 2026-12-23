@@ -32,6 +32,7 @@ interface DeviceSyncModalProps {
   categories?: string[];
   onJoinP2PRoom?: (roomId: string) => void;
   onShowToast?: (msg: string) => void;
+  sampleMode?: boolean;
 }
 
 function getSenderStatusText(status: P2PConnectionStatus, isEn: boolean): string {
@@ -61,6 +62,7 @@ export const DeviceSyncModal: React.FC<DeviceSyncModalProps> = ({
   categories,
   onJoinP2PRoom,
   onShowToast,
+  sampleMode = false,
 }) => {
   const { isEn } = useLocale();
   const [activeTab, setActiveTab] = useState<SyncModalTab>('p2p');
@@ -81,10 +83,17 @@ export const DeviceSyncModal: React.FC<DeviceSyncModalProps> = ({
   const [p2pError, setP2PError] = useState<string | null>(null);
   const [copiedP2P, setCopiedP2P] = useState(false);
 
-  // Cloud Relay (?sync=) state
+  // Cloud Relay (?sync=) state — never touch localStorage in sample mode
   const [cloudQrSrc, setCloudQrSrc] = useState('');
   const [copiedCloud, setCopiedCloud] = useState(false);
-  const syncId = getOrCreateSyncId();
+  const sampleSyncId = useMemo(
+    () => `sample-${Math.random().toString(36).slice(2, 10)}`,
+    []
+  );
+  const syncId = useMemo(
+    () => (sampleMode ? sampleSyncId : getOrCreateSyncId()),
+    [sampleMode, sampleSyncId]
+  );
   const syncUrl = typeof window !== 'undefined' ? `${window.location.origin}?sync=${syncId}` : '';
 
   useEffect(() => {
@@ -309,6 +318,13 @@ export const DeviceSyncModal: React.FC<DeviceSyncModalProps> = ({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          {sampleMode && (
+            <div className="rounded-xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] px-3.5 py-2.5 text-[11px] text-[var(--app-text-muted)] leading-relaxed">
+              {isEn
+                ? 'Sample mode preview: Sync codes are temporary and will not persist or overwrite saved local accounts.'
+                : '샘플 모드 미리보기: 연결 코드는 임시로만 생성되며 저장된 로컬 계정에 영향을 주지 않습니다.'}
+            </div>
+          )}
           {activeTab === 'p2p' ? (
             <div className="space-y-4">
               {/* Sub-mode switcher: Send QR vs Enter Room Code */}

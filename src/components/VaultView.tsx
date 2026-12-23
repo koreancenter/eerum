@@ -96,6 +96,15 @@ interface VaultViewProps {
   onOpenBackup?: (tab?: 'export' | 'restore') => void;
   isSampleMode?: boolean;
   onRequestCreateAccount?: () => void;
+  externalCategories?: string[];
+  onSampleAddCategory?: (name: string) => ReturnType<typeof addVaultCategory>;
+  onSampleRenameCategory?: (oldName: string, newName: string) => ReturnType<typeof renameVaultCategory>;
+  onSampleMergeCategories?: (
+    sourceCategory: string,
+    targetCategory: string
+  ) => ReturnType<typeof mergeVaultCategories>;
+  onSampleDeleteCategory?: (targetCategory: string) => ReturnType<typeof deleteVaultCategory>;
+  onSampleResetCategories?: () => void;
 }
 
 export const VaultView: React.FC<VaultViewProps> = ({
@@ -119,6 +128,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onOpenBackup,
   isSampleMode = false,
   onRequestCreateAccount,
+  externalCategories,
+  onSampleAddCategory,
+  onSampleRenameCategory,
+  onSampleMergeCategories,
+  onSampleDeleteCategory,
+  onSampleResetCategories,
 }) => {
   const { locale, t } = useLocale();
   // Defensive filter: strictly isolate Vault cards from personal cards (`isMyCard: true` belongs exclusively to '내 명함')
@@ -149,10 +164,10 @@ export const VaultView: React.FC<VaultViewProps> = ({
     return () => window.removeEventListener(BACKUP_UPDATED_EVENT, syncBackupNudge);
   }, [effectiveTotalCardsCount, isSampleMode]);
 
-  // Duplicate contact detection (Vault-only, normalized phone/email)
+  // Duplicate contact detection (Vault-only, normalized phone/email — active in sample mode too)
   const duplicateGroups = useMemo(
-    () => (isSampleMode ? [] : detectDuplicateVaultGroups(cards)),
-    [cards, isSampleMode]
+    () => detectDuplicateVaultGroups(cards),
+    [cards]
   );
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState<boolean>(false);
 
@@ -168,13 +183,17 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
   // Dynamic categories persisted per account (purely in-memory in sample mode)
   const [categories, setCategories] = useState<string[]>(() =>
-    isSampleMode ? buildSampleCategories(cards) : loadVaultCategories(cards)
+    isSampleMode
+      ? externalCategories && externalCategories.length > 0
+        ? externalCategories
+        : buildSampleCategories(cards)
+      : loadVaultCategories(cards)
   );
   const [selectedCategory, setSelectedCategory] = useState<string>(() => {
-    if (typeof window === 'undefined') return '전체';
+    if (isSampleMode || typeof window === 'undefined') return '전체';
     try {
       const saved = sessionStorage.getItem(
-        getVaultSessionKey(VAULT_CATEGORY_SESSION_PREFIX, isSampleMode)
+        getVaultSessionKey(VAULT_CATEGORY_SESSION_PREFIX, false)
       );
       if (saved && (saved === '전체' || categories.includes(saved))) {
         return saved;
@@ -186,7 +205,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   });
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<VaultViewMode>(() => {
-    if (typeof window === 'undefined') return 'grid';
+    if (isSampleMode || typeof window === 'undefined') return 'grid';
     try {
       const saved = sessionStorage.getItem(VAULT_VIEW_MODE_SESSION_KEY);
       if (saved === 'list') return 'list';
@@ -198,12 +217,12 @@ export const VaultView: React.FC<VaultViewProps> = ({
   });
   const [photoArchiveCardId, setPhotoArchiveCardId] = useState<string | null>(null);
 
-  // Sorting state persisted in sessionStorage (and localStorage per account when not in sample mode)
+  // Sorting state persisted in sessionStorage/localStorage only outside sample mode
   const [sortBy, setSortBy] = useState<VaultSortOption>(() => {
-    if (typeof window !== 'undefined') {
+    if (!isSampleMode && typeof window !== 'undefined') {
       try {
         const sessionSaved = sessionStorage.getItem(
-          getVaultSessionKey(VAULT_SORT_SESSION_PREFIX, isSampleMode)
+          getVaultSessionKey(VAULT_SORT_SESSION_PREFIX, false)
         );
         if (isValidVaultSortOption(sessionSaved)) {
           return sessionSaved;
@@ -211,31 +230,29 @@ export const VaultView: React.FC<VaultViewProps> = ({
       } catch {
         // Ignore sessionStorage errors
       }
-      if (!isSampleMode) {
-        const sortKey = getAccountVaultSortKey();
-        const saved = sortKey ? localStorage.getItem(sortKey) : null;
-        if (isValidVaultSortOption(saved)) {
-          return saved;
-        }
+      const sortKey = getAccountVaultSortKey();
+      const saved = sortKey ? localStorage.getItem(sortKey) : null;
+      if (isValidVaultSortOption(saved)) {
+        return saved;
       }
     }
     return 'smart';
   });
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (isSampleMode || typeof window === 'undefined') return;
     try {
       sessionStorage.setItem(VAULT_VIEW_MODE_SESSION_KEY, viewMode);
     } catch {
       // Ignore sessionStorage errors
     }
-  }, [viewMode]);
+  }, [viewMode, isSampleMode]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (isSampleMode || typeof window === 'undefined') return;
     try {
       sessionStorage.setItem(
-        getVaultSessionKey(VAULT_CATEGORY_SESSION_PREFIX, isSampleMode),
+        getVaultSessionKey(VAULT_CATEGORY_SESSION_PREFIX, false),
         selectedCategory
       );
     } catch {
@@ -244,20 +261,18 @@ export const VaultView: React.FC<VaultViewProps> = ({
   }, [selectedCategory, isSampleMode]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (isSampleMode || typeof window === 'undefined') return;
     try {
       sessionStorage.setItem(
-        getVaultSessionKey(VAULT_SORT_SESSION_PREFIX, isSampleMode),
+        getVaultSessionKey(VAULT_SORT_SESSION_PREFIX, false),
         sortBy
       );
     } catch {
       // Ignore sessionStorage errors
     }
-    if (!isSampleMode) {
-      const sortKey = getAccountVaultSortKey();
-      if (sortKey) {
-        localStorage.setItem(sortKey, sortBy);
-      }
+    const sortKey = getAccountVaultSortKey();
+    if (sortKey) {
+      localStorage.setItem(sortKey, sortBy);
     }
   }, [sortBy, isSampleMode]);
 
@@ -282,7 +297,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
   // Sync dynamic categories from storage and card changes (ephemeral in sample mode)
   useEffect(() => {
     if (isSampleMode) {
-      setCategories(buildSampleCategories(cardsRef.current));
+      setCategories(
+        externalCategories && externalCategories.length > 0
+          ? externalCategories
+          : buildSampleCategories(cardsRef.current)
+      );
       return;
     }
     const syncCategories = () => {
@@ -291,7 +310,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
     syncCategories();
     window.addEventListener(CATEGORIES_UPDATED_EVENT, syncCategories);
     return () => window.removeEventListener(CATEGORIES_UPDATED_EVENT, syncCategories);
-  }, [cards, isSampleMode, buildSampleCategories]);
+  }, [cards, isSampleMode, externalCategories, buildSampleCategories]);
 
   // Ensure selectedCategory falls back to '전체' if removed externally
   useEffect(() => {
@@ -551,11 +570,6 @@ export const VaultView: React.FC<VaultViewProps> = ({
 
   // Inline `+` Pill Add Category Handlers
   const handleStartInlineAdd = useCallback(() => {
-    if (isSampleMode) {
-      triggerToast(t.vault.sampleCategoryAddWarn);
-      onRequestCreateAccount?.();
-      return;
-    }
     setInlineAddError(null);
     setInlineCategoryName('');
     setIsInlineAdding(true);
@@ -568,7 +582,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
       }
       inlineInputRef.current?.focus();
     }, 40);
-  }, [isSampleMode, onRequestCreateAccount, t.vault.sampleCategoryAddWarn, triggerToast]);
+  }, []);
 
   const handleCancelInlineAdd = useCallback(() => {
     setIsInlineAdding(false);
@@ -580,8 +594,28 @@ export const VaultView: React.FC<VaultViewProps> = ({
     (e?: React.FormEvent) => {
       if (e) e.preventDefault();
       if (isSampleMode) {
+        if (onSampleAddCategory) {
+          const res = onSampleAddCategory(inlineCategoryName);
+          if (!res.ok || !res.added) {
+            setInlineAddError(res.error || t.vault.categoryAddFailed);
+            return;
+          }
+          setCategories(res.categories);
+          setSelectedCategory(res.added);
+        } else {
+          const trimmed = inlineCategoryName.trim();
+          if (!trimmed || trimmed === '전체') {
+            setInlineAddError(t.vault.categoryAddFailed);
+            return;
+          }
+          if (!categories.includes(trimmed)) {
+            setCategories((prev) => [...prev, trimmed]);
+          }
+          setSelectedCategory(trimmed);
+        }
         setIsInlineAdding(false);
-        onRequestCreateAccount?.();
+        setInlineCategoryName('');
+        setInlineAddError(null);
         return;
       }
       const res = addVaultCategory(inlineCategoryName, cardsRef.current);
@@ -595,24 +629,16 @@ export const VaultView: React.FC<VaultViewProps> = ({
       setInlineCategoryName('');
       setInlineAddError(null);
     },
-    [inlineCategoryName, isSampleMode, onRequestCreateAccount, t.vault.categoryAddFailed]
+    [inlineCategoryName, isSampleMode, onSampleAddCategory, categories, t.vault.categoryAddFailed]
   );
 
   // Category Management Panel Callbacks
-  const openCategoryPanel = useCallback(
-    (focusAdd = false) => {
-      if (isSampleMode) {
-        triggerToast(t.vault.sampleCategoryEditWarn);
-        onRequestCreateAccount?.();
-        return;
-      }
-      setIsInlineAdding(false);
-      setInlineAddError(null);
-      setFocusAddInPanel(focusAdd);
-      setIsCategoryPanelOpen(true);
-    },
-    [isSampleMode, onRequestCreateAccount, t.vault.sampleCategoryEditWarn, triggerToast]
-  );
+  const openCategoryPanel = useCallback((focusAdd = false) => {
+    setIsInlineAdding(false);
+    setInlineAddError(null);
+    setFocusAddInPanel(focusAdd);
+    setIsCategoryPanelOpen(true);
+  }, []);
 
   const closeCategoryPanel = useCallback(() => {
     setIsCategoryPanelOpen(false);
@@ -655,7 +681,15 @@ export const VaultView: React.FC<VaultViewProps> = ({
   const handlePanelAddCategory = useCallback(
     (rawName: string) => {
       if (isSampleMode) {
-        return { ok: false, categories, error: t.vault.sampleEditBlocked };
+        if (onSampleAddCategory) {
+          const res = onSampleAddCategory(rawName);
+          if (res.ok && res.added) {
+            setCategories(res.categories);
+            setSelectedCategory(res.added);
+          }
+          return res;
+        }
+        return { ok: false, categories, error: t.vault.categoryAddFailed };
       }
       const res = addVaultCategory(rawName, cardsRef.current);
       if (res.ok && res.added) {
@@ -664,12 +698,22 @@ export const VaultView: React.FC<VaultViewProps> = ({
       }
       return res;
     },
-    [isSampleMode, categories, t.vault.sampleEditBlocked]
+    [isSampleMode, onSampleAddCategory, categories, t.vault.categoryAddFailed]
   );
 
   const handlePanelRenameCategory = useCallback(
     (oldName: string, newName: string) => {
       if (isSampleMode) {
+        if (onSampleRenameCategory) {
+          const res = onSampleRenameCategory(oldName, newName);
+          if (res.ok && res.renamed) {
+            setCategories(res.categories);
+            if (selectedCategory === oldName) {
+              setSelectedCategory(res.renamed);
+            }
+          }
+          return res;
+        }
         return { ok: false, categories, error: t.vault.sampleEditBlocked };
       }
       const snapshot = cardsRef.current;
@@ -691,12 +735,22 @@ export const VaultView: React.FC<VaultViewProps> = ({
       onRenameCategory?.(oldName, renamed);
       return preCheck;
     },
-    [selectedCategory, onRenameCategory, isSampleMode, categories, t.vault.sampleEditBlocked]
+    [selectedCategory, onRenameCategory, isSampleMode, onSampleRenameCategory, categories, t.vault.sampleEditBlocked]
   );
 
   const handlePanelMergeCategories = useCallback(
     (sourceCategory: string, targetCategory: string) => {
       if (isSampleMode) {
+        if (onSampleMergeCategories) {
+          const res = onSampleMergeCategories(sourceCategory, targetCategory);
+          if (res.ok && res.target) {
+            setCategories(res.categories);
+            if (selectedCategory === sourceCategory) {
+              setSelectedCategory(res.target);
+            }
+          }
+          return res;
+        }
         return { ok: false, categories, movedCount: 0, error: t.vault.sampleEditBlocked };
       }
       const snapshot = cardsRef.current;
@@ -717,12 +771,22 @@ export const VaultView: React.FC<VaultViewProps> = ({
       onMergeCategories?.(sourceCategory, resolvedTarget);
       return res;
     },
-    [selectedCategory, onMergeCategories, isSampleMode, categories, t.vault.sampleEditBlocked]
+    [selectedCategory, onMergeCategories, isSampleMode, onSampleMergeCategories, categories, t.vault.sampleEditBlocked]
   );
 
   const handlePanelDeleteCategory = useCallback(
     (targetCategory: string) => {
       if (isSampleMode) {
+        if (onSampleDeleteCategory) {
+          const res = onSampleDeleteCategory(targetCategory);
+          if (res.ok) {
+            setCategories(res.categories);
+            if (selectedCategory === targetCategory) {
+              setSelectedCategory(res.movedCount > 0 ? res.fallback : '전체');
+            }
+          }
+          return res;
+        }
         return { ok: false, categories, movedCount: 0, fallback: '기타', error: t.vault.sampleEditBlocked };
       }
       const snapshot = cardsRef.current;
@@ -742,14 +806,18 @@ export const VaultView: React.FC<VaultViewProps> = ({
       onDeleteCategory?.(targetCategory, res.fallback);
       return res;
     },
-    [selectedCategory, onDeleteCategory, isSampleMode, categories, t.vault.sampleEditBlocked]
+    [selectedCategory, onDeleteCategory, isSampleMode, onSampleDeleteCategory, categories, t.vault.sampleEditBlocked]
   );
 
   const handlePanelResetCategories = useCallback(() => {
-    if (isSampleMode) return;
+    if (isSampleMode) {
+      onSampleResetCategories?.();
+      setSelectedCategory('전체');
+      return;
+    }
     resetVaultCategories();
     setCategories(loadVaultCategories(cardsRef.current));
-  }, [isSampleMode]);
+  }, [isSampleMode, onSampleResetCategories]);
 
   if (isLocked) {
     return <LockedAccountView onUnlock={onUnlockRequest} />;

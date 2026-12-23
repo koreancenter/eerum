@@ -17,7 +17,6 @@ import {
   Upload,
   UserCheck,
   UserPlus,
-  X,
 } from 'lucide-react';
 import { AppThemeSelector } from './AppThemeSelector';
 import { LocaleToggle } from './LocaleToggle';
@@ -239,7 +238,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <CreditCard className="w-3.5 h-3.5" />
               )}
             </button>
-            {!isSamplePreview && isPinConfigured && (
+            {isPinConfigured && (
               <button
                 onClick={() => {
                   onLockApp();
@@ -252,16 +251,14 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <Lock className="w-3.5 h-3.5" />
               </button>
             )}
-            {!isSamplePreview && (
-              <button
-                onClick={onToggleSettings}
-                className="p-1.5 rounded-full text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer"
-                title={t.header.settingsTitle}
-                aria-label={t.header.settingsAria}
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            )}
+            <button
+              onClick={onToggleSettings}
+              className="p-1.5 rounded-full text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer"
+              title={t.header.settingsTitle}
+              aria-label={t.header.settingsAria}
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           {/* Center Navigation: Switcher (My Card vs Vault) */}
@@ -288,7 +285,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             >
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
               <span>{t.header.vault}</span>
-              {!isSamplePreview && isPinConfigured && isLocked && (
+              {isPinConfigured && isLocked && (
                 <Lock className="w-3 h-3 shrink-0" />
               )}
               <span
@@ -303,33 +300,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           {/* Right Header: Theme + Locale + Sample CTA OR Logged-In Account Pill, Lock & Settings */}
           <div className="sm:flex-1 flex items-center justify-end gap-1 sm:gap-1.5 min-h-[38px] relative shrink-0 header-full-nav">
-            <AppThemeSelector />
+            <AppThemeSelector persist={!isSamplePreview} />
             <LocaleToggle />
 
-            {isSamplePreview ? (
-              <div className="inline-flex items-center rounded-full bg-[var(--app-surface)] border border-[var(--app-border)] shadow-sm shrink-0">
-                <button
-                  type="button"
-                  onClick={onExitSampleToCreateAccount}
-                  className="pl-2.5 sm:pl-3 pr-1.5 sm:pr-2 py-1.5 text-[11px] sm:text-xs font-semibold text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] rounded-l-full transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                >
-                  {t.header.sampleCreateAccount}
-                </button>
-                <span className="h-3.5 w-px bg-[var(--app-border)] shrink-0" aria-hidden="true" />
-                <button
-                  type="button"
-                  onClick={onExitSample}
-                  title={t.header.exitSample}
-                  aria-label={t.header.exitSample}
-                  className="pl-1.5 pr-2 sm:pr-2.5 py-1.5 text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] rounded-r-full transition-colors cursor-pointer inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <>
-                {/* Active Local Account Profile Pill & Dropdown */}
-                {activeAccount && (
+            <>
+              {/* Active Local Account Profile Pill & Dropdown */}
+              {!isSamplePreview && activeAccount && (
                   <div className="relative" ref={accountMenuRef}>
                     <button
                       type="button"
@@ -607,16 +583,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                         </>
                       )}
 
-                      <button
-                        onClick={() => {
-                          onCloseSettings();
-                          onLogoutAccount();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
-                      >
-                        <LogOut className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                        <span>{t.header.lockOrLogout}</span>
-                      </button>
+                      {!isSamplePreview && (
+                        <button
+                          onClick={() => {
+                            onCloseSettings();
+                            onLogoutAccount();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
+                        >
+                          <LogOut className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                          <span>{t.header.lockOrLogout}</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => {
@@ -631,8 +609,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     </div>
                   )}
                 </div>
-              </>
-            )}
+            </>
           </div>
         </>
       )}

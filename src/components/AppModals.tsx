@@ -79,6 +79,13 @@ export interface AppModalsProps {
   isOwner: boolean;
   isSamplePreview?: boolean;
   sampleDraftCards?: StoredCard[];
+  sampleCategories?: string[];
+  sampleCategoryChanged?: boolean;
+  samplePin?: string | null;
+  onSampleSetPin?: (nextPin: string) => void;
+  onSampleClearPin?: () => void;
+  sampleBiometricRegistered?: boolean;
+  onSampleToggleBiometric?: (registered: boolean) => void;
   activeAccountName?: string;
   onLogoutAccount?: () => void;
   onCreateLocalAccount?: (params: CreateLocalAccountParams) => Promise<LocalAccountActionResult>;
@@ -116,6 +123,13 @@ export const AppModals: React.FC<AppModalsProps> = ({
   isOwner,
   isSamplePreview = false,
   sampleDraftCards = [],
+  sampleCategories,
+  sampleCategoryChanged = false,
+  samplePin = null,
+  onSampleSetPin,
+  onSampleClearPin,
+  sampleBiometricRegistered = false,
+  onSampleToggleBiometric,
   activeAccountName,
   onLogoutAccount,
   onCreateLocalAccount,
@@ -138,7 +152,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
   onApplyP2PPayload,
 }) => {
   const { t } = useLocale();
-  const isLockScreenActive = isLocked && isPinConfigured && Boolean(activeAccountName);
+  const isLockScreenActive =
+    isLocked && isPinConfigured && (Boolean(activeAccountName) || isSamplePreview);
 
   const handleImport = (importedCards: StoredCard[]) => {
     if (onImportCards) {
@@ -150,15 +165,19 @@ export const AppModals: React.FC<AppModalsProps> = ({
 
   const handlePinUnlock = () => {
     unlockApp();
-    setCards(loadUserCards());
+    if (!isSamplePreview) {
+      setCards(loadUserCards());
+    }
     showToast(t.toasts.unlocked);
   };
 
   const handlePinConfigSuccess = () => {
     refreshPinStatus();
-    const decrypted = loadUserCards();
-    if (decrypted && decrypted.length > 0) {
-      setCards(decrypted);
+    if (!isSamplePreview) {
+      const decrypted = loadUserCards();
+      if (decrypted && decrypted.length > 0) {
+        setCards(decrypted);
+      }
     }
     showToast(
       modals.pinModalMode === 'setup'
@@ -209,6 +228,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
               activeCard.isMyCard ? () => modals.openEmailSignature(true) : undefined
             }
             onShowToast={showToast}
+            isSampleMode={isSamplePreview}
           />
         )}
 
@@ -307,6 +327,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
             categories={resolvedCategories}
             onJoinP2PRoom={modals.openP2PReceive}
             onShowToast={showToast}
+            sampleMode={isSamplePreview}
           />
         )}
 
@@ -334,6 +355,9 @@ export const AppModals: React.FC<AppModalsProps> = ({
             onLogoutToWelcome={onLogoutAccount}
             onUnlock={handlePinUnlock}
             onBiometricUnlock={onBiometricUnlock}
+            sampleMode={isSamplePreview}
+            samplePin={samplePin}
+            sampleBiometricRegistered={sampleBiometricRegistered}
           />
         )}
 
@@ -343,11 +367,15 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isOpen={modals.isCreateAccountOpen}
             onClose={modals.closeCreateAccount}
             sampleDraftCount={isSamplePreview ? sampleDraftCards.length : 0}
+            sampleCategoryChanged={isSamplePreview ? sampleCategoryChanged : false}
             onCreateAccount={async ({ includeSampleDrafts, ...params }) =>
               onCreateLocalAccount({
                 ...params,
                 ...(includeSampleDrafts && sampleDraftCards.length > 0
                   ? { initialCards: sampleDraftCards }
+                  : {}),
+                ...(isSamplePreview && sampleCategoryChanged && sampleCategories && sampleCategories.length > 0
+                  ? { initialCategories: sampleCategories }
                   : {}),
               })
             }
@@ -362,6 +390,12 @@ export const AppModals: React.FC<AppModalsProps> = ({
             allowCancel={true}
             onClose={modals.closePinConfig}
             onSuccess={handlePinConfigSuccess}
+            sampleMode={isSamplePreview}
+            samplePin={samplePin}
+            onSampleSetPin={onSampleSetPin}
+            onSampleClearPin={onSampleClearPin}
+            sampleBiometricRegistered={sampleBiometricRegistered}
+            onSampleToggleBiometric={onSampleToggleBiometric}
           />
         )}
 
@@ -374,6 +408,11 @@ export const AppModals: React.FC<AppModalsProps> = ({
               modals.openPinConfig(isPinConfigured ? 'change' : 'setup');
             }}
             onStatusChange={refreshPinStatus}
+            sampleMode={isSamplePreview}
+            sampleHasPin={Boolean(samplePin)}
+            sampleIsRegistered={sampleBiometricRegistered}
+            onSampleRegister={() => onSampleToggleBiometric?.(true)}
+            onSampleRemove={() => onSampleToggleBiometric?.(false)}
           />
         )}
 
@@ -392,6 +431,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isOpen={modals.isResetOpen}
             onClose={modals.closeReset}
             onConfirmReset={onConfirmReset}
+            sampleMode={isSamplePreview}
           />
         )}
 
@@ -418,6 +458,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isPinConfigured={isPinConfigured}
             onRestoreBackup={onRestoreBackup}
             onShowToast={showToast}
+            sampleMode={isSamplePreview}
           />
         )}
 

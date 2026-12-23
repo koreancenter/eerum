@@ -28,6 +28,11 @@ interface BiometricsSettingModalProps {
   onClose: () => void;
   onOpenPinSetup?: () => void;
   onStatusChange?: () => void;
+  sampleMode?: boolean;
+  sampleHasPin?: boolean;
+  sampleIsRegistered?: boolean;
+  onSampleRegister?: () => void;
+  onSampleRemove?: () => void;
 }
 
 export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
@@ -35,6 +40,11 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   onClose,
   onOpenPinSetup,
   onStatusChange,
+  sampleMode = false,
+  sampleHasPin = false,
+  sampleIsRegistered = false,
+  onSampleRegister,
+  onSampleRemove,
 }) => {
   const { isEn, t } = useLocale();
   const [isSupported, setIsSupported] = useState<boolean>(false);
@@ -46,6 +56,14 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   const [thresholdStatus, setThresholdStatus] = useState<BiometricSecurityThresholdStatus | null>(null);
 
   const refreshAllStatus = () => {
+    if (sampleMode) {
+      setHasPin(sampleHasPin);
+      setBiometricLabel(getBiometricLabel());
+      setIsRegistered(sampleIsRegistered);
+      setThresholdStatus(null);
+      setIsSupported(true);
+      return;
+    }
     setHasPin(isPinSet());
     setBiometricLabel(getBiometricLabel());
     setIsRegistered(isBiometricRegistered());
@@ -62,7 +80,7 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
       setIsLoading(false);
       refreshAllStatus();
     }
-  }, [isOpen]);
+  }, [isOpen, sampleMode, sampleHasPin, sampleIsRegistered]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,6 +94,18 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   }, [isOpen, onClose]);
 
   const handleRegister = async () => {
+    if (sampleMode) {
+      onSampleRegister?.();
+      setIsRegistered(true);
+      setStatusMessage({
+        type: 'info',
+        text: isEn
+          ? `${biometricLabel} preview enabled in memory only. Real device credentials are saved after creating a local account.`
+          : `${biometricLabel} 체험 상태가 메모리에만 활성화되었습니다. 실제 생체 인증 등록은 계정 생성 후 저장됩니다.`,
+      });
+      if (onStatusChange) onStatusChange();
+      return;
+    }
     setIsLoading(true);
     setStatusMessage(null);
     try {
@@ -107,6 +137,15 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   };
 
   const handleTestVerify = async () => {
+    if (sampleMode) {
+      setStatusMessage({
+        type: 'success',
+        text: isEn
+          ? `Preview check complete: ${biometricLabel} unlock simulation is ready.`
+          : `체험 확인 완료: ${biometricLabel} 잠금 해제 시뮬레이션이 정상 작동합니다.`,
+      });
+      return;
+    }
     setIsLoading(true);
     setStatusMessage(null);
     try {
@@ -132,6 +171,18 @@ export const BiometricsSettingModal: React.FC<BiometricsSettingModalProps> = ({
   };
 
   const handleRemove = () => {
+    if (sampleMode) {
+      onSampleRemove?.();
+      setIsRegistered(false);
+      setStatusMessage({
+        type: 'info',
+        text: isEn
+          ? 'Sample biometric preview cleared from memory.'
+          : '샘플 생체 인증 체험 상태가 메모리에서 해제되었습니다.',
+      });
+      if (onStatusChange) onStatusChange();
+      return;
+    }
     removeBiometric();
     setIsRegistered(false);
     refreshAllStatus();

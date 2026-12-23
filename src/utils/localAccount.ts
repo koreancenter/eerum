@@ -43,6 +43,7 @@ export interface CreateLocalAccountParams {
   importLegacyData?: boolean;
   legacyPin?: string;
   initialCards?: StoredCard[];
+  initialCategories?: string[];
 }
 
 export interface LocalAccountActionResult {
@@ -105,6 +106,7 @@ export async function createLocalAccount({
   importLegacyData,
   legacyPin,
   initialCards,
+  initialCategories,
 }: CreateLocalAccountParams): Promise<LocalAccountActionResult> {
   const isEn = getCurrentLocale() === 'en';
   if (typeof window === 'undefined') {
@@ -259,6 +261,28 @@ export async function createLocalAccount({
     finalCards = normalizeStoredCards([...transferredCards, ...migratedCards]);
     syncCardThemeMapFromCards(finalCards, { overwriteExisting: false, accountId });
     saveUserCards(finalCards, accountId);
+  }
+
+  if (Array.isArray(initialCategories) && initialCategories.length > 0) {
+    const catsKey = getAccountCategoriesKey(accountId);
+    if (catsKey) {
+      try {
+        const mergedSet = new Set<string>(
+          (legacyBundle?.ok && Array.isArray(legacyBundle.categories) ? legacyBundle.categories : [])
+            .map((c) => String(c).trim())
+            .filter(Boolean)
+        );
+        for (const cat of initialCategories) {
+          const trimmed = String(cat).trim();
+          if (trimmed && trimmed !== '전체') mergedSet.add(trimmed);
+        }
+        if (mergedSet.size > 0) {
+          localStorage.setItem(catsKey, JSON.stringify(Array.from(mergedSet)));
+        }
+      } catch {
+        // Ignore quota error
+      }
+    }
   }
 
   let biometricError: string | undefined;

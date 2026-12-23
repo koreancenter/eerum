@@ -39,6 +39,7 @@ interface ShareModalProps {
   onOpenExport?: () => void;
   onOpenEmailSignature?: () => void;
   onShowToast?: (msg: string) => void;
+  isSampleMode?: boolean;
 }
 
 export const ShareModal: React.FC<ShareModalProps> = ({
@@ -51,6 +52,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   onOpenExport,
   onOpenEmailSignature,
   onShowToast,
+  isSampleMode = false,
 }) => {
   const { isEn, t } = useLocale();
   const [copied, setCopied] = useState(false);
@@ -376,6 +378,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               <Download className="w-4 h-4 stroke-[1.75]" />
             </button>
           </div>
+          {isSampleMode && (
+            <p className="mt-3 text-[11px] text-[var(--app-text-muted)] text-center leading-relaxed">
+              {isEn
+                ? 'Sample cards are not saved; external links stay preview-only.'
+                : '샘플 명함은 저장되지 않아 외부 링크가 유지되지 않습니다.'}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -552,6 +561,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             <span>{t.modals.htmlExport}</span>
           </button>
         </div>
+
+        {isSampleMode && (
+          <p className="mt-3 text-[11px] text-[var(--app-text-muted)] text-center leading-relaxed">
+            {isEn
+              ? 'Sample cards are not saved; external links stay preview-only.'
+              : '샘플 명함은 저장되지 않아 외부 링크가 유지되지 않습니다.'}
+          </p>
+        )}
       </div>
     </div>
   );

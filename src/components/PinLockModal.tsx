@@ -24,6 +24,12 @@ interface PinLockModalProps {
   allowCancel?: boolean;
   accountName?: string;
   onLogoutToWelcome?: () => void;
+  sampleMode?: boolean;
+  samplePin?: string | null;
+  onSampleSetPin?: (nextPin: string) => void;
+  onSampleClearPin?: () => void;
+  sampleBiometricRegistered?: boolean;
+  onSampleToggleBiometric?: (registered: boolean) => void;
 }
 
 export const PinLockModal: React.FC<PinLockModalProps> = ({
@@ -36,6 +42,12 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   allowCancel = true,
   accountName,
   onLogoutToWelcome,
+  sampleMode = false,
+  samplePin = null,
+  onSampleSetPin,
+  onSampleClearPin,
+  sampleBiometricRegistered = false,
+  onSampleToggleBiometric,
 }) => {
   const { isEn, t } = useLocale();
   const [pin, setPin] = useState<string>('');
@@ -65,6 +77,14 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
 
   // Biometric Unlock Trigger
   const triggerBiometricUnlock = useCallback(async () => {
+    if (sampleMode) {
+      if (onBiometricUnlock) {
+        onBiometricUnlock();
+      } else {
+        handleFinishUnlock();
+      }
+      return;
+    }
     if (isAuthenticatingBio) return;
     setIsAuthenticatingBio(true);
     setErrorMessage('');
@@ -84,7 +104,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
     } finally {
       setIsAuthenticatingBio(false);
     }
-  }, [isAuthenticatingBio, onBiometricUnlock, handleFinishUnlock]);
+  }, [sampleMode, isAuthenticatingBio, onBiometricUnlock, handleFinishUnlock]);
 
   // Initialize state based on mode
   useEffect(() => {
@@ -93,8 +113,18 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
       setNewPinCandidate('');
       setIsError(false);
       setErrorMessage('');
-      setHasExistingPin(isPinSet());
       hasAutoPromptedRef.current = false;
+
+      if (sampleMode) {
+        setHasExistingPin(Boolean(samplePin));
+        setBiometricRegistered(sampleBiometricRegistered);
+        setBiometricLabel(getBiometricLabel());
+        setBiometricSupported(true);
+        setStep(mode === 'change' ? 'current' : 'new');
+        return;
+      }
+
+      setHasExistingPin(isPinSet());
 
       // Check biometrics capabilities
       const registered = isBiometricRegistered();
@@ -119,7 +149,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         setStep('new');
       }
     }
-  }, [isOpen, mode, triggerBiometricUnlock]);
+  }, [isOpen, mode, sampleMode, samplePin, sampleBiometricRegistered, triggerBiometricUnlock]);
 
   useEffect(() => {
     if (!isOpen || !allowCancel || !onClose) return;
@@ -143,7 +173,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
 
   const handleComplete = useCallback(async (finalPin: string) => {
     if (mode === 'unlock') {
-      const ok = await verifyPin(finalPin);
+      const ok = sampleMode ? finalPin === samplePin : await verifyPin(finalPin);
       if (ok) {
         handleFinishUnlock();
       } else {
@@ -159,7 +189,11 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         setStep('confirm');
       } else if (step === 'confirm') {
         if (finalPin === newPinCandidate) {
-          await setAppPin(finalPin);
+          if (sampleMode) {
+            onSampleSetPin?.(finalPin);
+          } else {
+            await setAppPin(finalPin);
+          }
           handleFinishSetupOrChange();
         } else {
           triggerError(isEn ? 'Confirmation PIN does not match. Please try again.' : '확인 PIN이 일치하지 않습니다. 다시 입력해 주세요.');
@@ -172,7 +206,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
 
     if (mode === 'change') {
       if (step === 'current') {
-        const ok = await verifyPin(finalPin);
+        const ok = sampleMode ? finalPin === samplePin : await verifyPin(finalPin);
         if (ok) {
           setPin('');
           setStep('new');
@@ -186,7 +220,11 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         setStep('confirm');
       } else if (step === 'confirm') {
         if (finalPin === newPinCandidate) {
-          await setAppPin(finalPin);
+          if (sampleMode) {
+            onSampleSetPin?.(finalPin);
+          } else {
+            await setAppPin(finalPin);
+          }
           handleFinishSetupOrChange();
         } else {
           triggerError(isEn ? 'New PIN does not match. Please try again.' : '새 PIN이 일치하지 않습니다. 다시 입력해 주세요.');
@@ -195,7 +233,7 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
         }
       }
     }
-  }, [mode, step, newPinCandidate, handleFinishUnlock, handleFinishSetupOrChange, isEn]);
+  }, [mode, step, newPinCandidate, sampleMode, samplePin, onSampleSetPin, handleFinishUnlock, handleFinishSetupOrChange, isEn]);
 
   const handleDigit = useCallback((digit: string) => {
     if (pin.length >= 4) return;
@@ -242,6 +280,14 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   }, [isOpen, handleDigit, handleBackspace, allowCancel, onClose]);
 
   const handleDisableAllSecurity = async () => {
+    if (sampleMode) {
+      onSampleClearPin?.();
+      onSampleToggleBiometric?.(false);
+      setBiometricRegistered(false);
+      if (onSuccess) onSuccess();
+      if (onClose) onClose();
+      return;
+    }
     await clearAppPin();
     removeBiometric();
     setBiometricRegistered(false);
@@ -250,6 +296,11 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   };
 
   const handleRegisterBiometric = async () => {
+    if (sampleMode) {
+      onSampleToggleBiometric?.(true);
+      setBiometricRegistered(true);
+      return;
+    }
     setIsAuthenticatingBio(true);
     setErrorMessage('');
     try {
@@ -265,6 +316,11 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
   };
 
   const handleRemoveBiometric = () => {
+    if (sampleMode) {
+      onSampleToggleBiometric?.(false);
+      setBiometricRegistered(false);
+      return;
+    }
     removeBiometric();
     setBiometricRegistered(false);
   };
@@ -353,9 +409,17 @@ export const PinLockModal: React.FC<PinLockModalProps> = ({
           {subtitle}
         </p>
 
+        {sampleMode && (
+          <p className="text-[11px] text-[var(--app-text-muted)] -mt-3 mb-4 text-center">
+            {isEn
+              ? 'Temporary sample lock · Clears on refresh'
+              : '샘플 임시 잠금 · 새로고침 시 해제됩니다'}
+          </p>
+        )}
+
         {/* Biometric Quick Unlock Button (In Unlock Mode) */}
         {mode === 'unlock' && biometricSupported && biometricRegistered && (
-          isBiometricThresholdExpired() ? (
+          !sampleMode && isBiometricThresholdExpired() ? (
             <button
               type="button"
               onClick={() =>

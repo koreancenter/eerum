@@ -30,9 +30,13 @@ const DuotoneSwatch: React.FC<DuotoneSwatchProps> = ({ accent, highlight, size =
 
 export interface AppThemeSelectorProps {
   onThemeChange?: (themeId: AppThemeId) => void;
+  persist?: boolean;
 }
 
-export const AppThemeSelector: React.FC<AppThemeSelectorProps> = ({ onThemeChange }) => {
+export const AppThemeSelector: React.FC<AppThemeSelectorProps> = ({
+  onThemeChange,
+  persist = true,
+}) => {
   const { isEn } = useLocale();
   const [currentTheme, setCurrentTheme] = useState<AppThemeId>(() => loadStoredAppTheme());
   const [isOpen, setIsOpen] = useState(false);
@@ -78,7 +82,7 @@ export const AppThemeSelector: React.FC<AppThemeSelectorProps> = ({ onThemeChang
 
   const handleSelect = (themeId: AppThemeId) => {
     setCurrentTheme(themeId);
-    applyAppTheme(themeId, true);
+    applyAppTheme(themeId, persist);
     setIsOpen(false);
     onThemeChange?.(themeId);
   };

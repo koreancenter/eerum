@@ -77,6 +77,7 @@ interface VaultBackupModalProps {
     mergeOptions?: BackupMergeOptions
   ) => void;
   onShowToast: (msg: string) => void;
+  sampleMode?: boolean;
 }
 
 function formatDateTimeLocalized(input: string | number | null, isEn: boolean): string {
@@ -101,12 +102,15 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   isPinConfigured,
   onRestoreBackup,
   onShowToast,
+  sampleMode = false,
 }) => {
   const { isEn, t } = useLocale();
   const [activeTab, setActiveTab] = useState<BackupModalTab>(initialTab);
-  const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => getLastBackupAt());
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(() =>
+    sampleMode ? null : getLastBackupAt()
+  );
   const [snapshots, setSnapshots] = useState<LocalRecoverySnapshot[]>(() =>
-    listLocalRecoverySnapshots()
+    sampleMode ? [] : listLocalRecoverySnapshots()
   );
 
   // Export state
@@ -126,7 +130,7 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     hasPermission: boolean;
   } | null>(null);
   const [lastFolderBackupAt, setLastFolderBackupAt] = useState<number | null>(() =>
-    getLastFolderBackupAt()
+    sampleMode ? null : getLastFolderBackupAt()
   );
   const [isFolderActionBusy, setIsFolderActionBusy] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
@@ -165,20 +169,22 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   );
 
   const refreshFolderBackupStatus = useCallback(async () => {
-    if (!folderBackupSupported) {
+    if (sampleMode || !folderBackupSupported) {
       setFolderInfo(null);
       return;
     }
     const info = await getConnectedDirectoryInfo();
     setFolderInfo(info);
     setLastFolderBackupAt(getLastFolderBackupAt());
-  }, [folderBackupSupported]);
+  }, [sampleMode, folderBackupSupported]);
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setLastBackupAt(getLastBackupAt());
-      setSnapshots(listLocalRecoverySnapshots());
+      if (!sampleMode) {
+        setLastBackupAt(getLastBackupAt());
+        setSnapshots(listLocalRecoverySnapshots());
+      }
       setExportFormat('eerum');
       setUseCustomPassphrase(false);
       setExportSecret('');
@@ -197,10 +203,10 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
       setRestoreError(null);
       void refreshFolderBackupStatus();
     }
-  }, [isOpen, initialTab, refreshFolderBackupStatus]);
+  }, [isOpen, initialTab, sampleMode, refreshFolderBackupStatus]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || sampleMode) return;
     const handleBackupUpdated = () => {
       setLastBackupAt(getLastBackupAt());
       setLastFolderBackupAt(getLastFolderBackupAt());
@@ -208,7 +214,7 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     };
     window.addEventListener(BACKUP_UPDATED_EVENT, handleBackupUpdated);
     return () => window.removeEventListener(BACKUP_UPDATED_EVENT, handleBackupUpdated);
-  }, [isOpen, refreshFolderBackupStatus]);
+  }, [isOpen, sampleMode, refreshFolderBackupStatus]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -328,7 +334,9 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
       }
 
       const now = Date.now();
-      recordBackupCompleted(now);
+      if (!sampleMode) {
+        recordBackupCompleted(now);
+      }
       setLastBackupAt(now);
       setExportSecret('');
       setExportSecretConfirm('');
@@ -368,6 +376,14 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   };
 
   const handleConnectBackupFolder = async () => {
+    if (sampleMode) {
+      setFolderError(
+        isEn
+          ? 'Automatic folder backup is available after creating a local account.'
+          : '자동 폴더 백업은 로컬 계정 생성 후 이용할 수 있습니다.'
+      );
+      return;
+    }
     setFolderError(null);
     setIsFolderActionBusy(true);
     try {
@@ -405,6 +421,14 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   };
 
   const handleReauthorizeBackupFolder = async () => {
+    if (sampleMode) {
+      setFolderError(
+        isEn
+          ? 'Automatic folder backup is available after creating a local account.'
+          : '자동 폴더 백업은 로컬 계정 생성 후 이용할 수 있습니다.'
+      );
+      return;
+    }
     setFolderError(null);
     setIsFolderActionBusy(true);
     try {
@@ -443,6 +467,11 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   };
 
   const handleDisconnectBackupFolder = async () => {
+    if (sampleMode) {
+      setFolderInfo(null);
+      setLastFolderBackupAt(null);
+      return;
+    }
     setFolderError(null);
     setIsFolderActionBusy(true);
     try {
@@ -468,6 +497,29 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
 
     setIsSavingSnapshot(true);
     try {
+      if (sampleMode) {
+        const now = Date.now();
+        const plainJson = await createPlainBackupContent(cards, effectiveCategories);
+        const tempSnapshot: LocalRecoverySnapshot = {
+          id: `sample-snap-${now}`,
+          createdAt: new Date(now).toISOString(),
+          reason: 'manual',
+          label: isEn ? 'Temporary Sample Snapshot' : '임시 샘플 스냅샷',
+          cardCount: cards.length,
+          myCardCount,
+          vaultCardCount,
+          encrypted: false,
+          content: plainJson,
+        };
+        setSnapshots((prev) => [tempSnapshot, ...prev]);
+        setLastBackupAt(now);
+        onShowToast(
+          isEn
+            ? 'Saved a temporary snapshot in memory only (clears on refresh).'
+            : '임시 스냅샷이 메모리에만 저장되었습니다 (새로고침 시 해제).'
+        );
+        return;
+      }
       const saved = await saveLocalRecoverySnapshot(cards, effectiveCategories, {
         reason: 'manual',
         label: isEn ? 'Manual Safety Snapshot' : '수동 안전 스냅샷',
@@ -542,6 +594,11 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   };
 
   const handleDeleteSnapshot = (snapshotId: string) => {
+    if (sampleMode) {
+      setSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
+      onShowToast(isEn ? 'Temporary snapshot removed.' : '임시 스냅샷이 삭제되었습니다.');
+      return;
+    }
     const updated = deleteLocalRecoverySnapshot(snapshotId);
     setSnapshots(updated);
     onShowToast(isEn ? 'Local snapshot deleted.' : '로컬 스냅샷이 삭제되었습니다.');
@@ -662,7 +719,9 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
             role="tab"
             aria-selected={activeTab === 'restore'}
             onClick={() => {
-              setSnapshots(listLocalRecoverySnapshots());
+              if (!sampleMode) {
+                setSnapshots(listLocalRecoverySnapshots());
+              }
               setActiveTab('restore');
             }}
             className={`pb-2.5 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${

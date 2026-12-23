@@ -30,9 +30,15 @@ import { usePublicCardRoute } from './hooks/usePublicCardRoute';
 import { useLocale } from './hooks/useLocale';
 import { toBackupPayloadFromP2P, type P2PVaultTransferPayload } from './utils/p2pSync';
 import { AppHeader } from './components/AppHeader';
+import { SampleModeBanner } from './components/SampleModeBanner';
 import { AppModals } from './components/AppModals';
 import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { LockedAccountView } from './components/LockedAccountView';
+import type {
+  VaultBackupPayloadV1,
+  BackupRestoreMode,
+  BackupMergeOptions,
+} from './utils/vaultBackup';
 import { applyAppTheme, loadStoredAppTheme } from './constants/appThemes';
 import { ACCOUNT_CHANGED_EVENT } from './utils/localAccount';
 import { getAccountCardThemeMapKey } from './utils/accountStorage';
@@ -86,6 +92,14 @@ export default function App() {
   const [sampleMyCards, setSampleMyCards] = useState<StoredCard[]>([]);
   const [sampleVaultCards, setSampleVaultCards] = useState<StoredCard[]>([]);
   const [sampleDraftedIds, setSampleDraftedIds] = useState<string[]>([]);
+  const [sampleCategories, setSampleCategories] = useState<string[]>(() => [
+    ...DEFAULT_VAULT_CATEGORIES,
+  ]);
+  const [sampleCategoryDirty, setSampleCategoryDirty] = useState<boolean>(false);
+  const [samplePin, setSamplePin] = useState<string | null>(null);
+  const [sampleIsLocked, setSampleIsLocked] = useState<boolean>(false);
+  const [sampleBioRegistered, setSampleBioRegistered] = useState<boolean>(false);
+  const [isSampleExitConfirmOpen, setIsSampleExitConfirmOpen] = useState<boolean>(false);
   const [selectedSampleMyCardId, setSelectedSampleMyCardId] = useState<string>('');
   const [selectedSampleVaultCardId, setSelectedSampleVaultCardId] = useState<string | null>(null);
   const [sampleModalCardId, setSampleModalCardId] = useState<string | null>(null);
@@ -211,26 +225,67 @@ export default function App() {
     setThemeMap(loadCardThemeMap(vault.activeAccountId));
   }, [vault.activeAccountId]);
 
+  const resetSampleMemoryState = useCallback(() => {
+    setIsSamplePreview(false);
+    setSampleMyCards([]);
+    setSampleVaultCards([]);
+    setSampleDraftedIds([]);
+    setSampleCategories([...DEFAULT_VAULT_CATEGORIES]);
+    setSampleCategoryDirty(false);
+    setSamplePin(null);
+    setSampleIsLocked(false);
+    setSampleBioRegistered(false);
+    setIsSampleExitConfirmOpen(false);
+    setSelectedSampleMyCardId('');
+    setSelectedSampleVaultCardId(null);
+    setSampleModalCardId(null);
+    setIsFlipped(false);
+    setIsMemoOpen(false);
+    setActiveTab('my-card');
+    // Restore persisted app theme if user experimented with themes in Sample Mode
+    applyAppTheme(loadStoredAppTheme(), false);
+  }, []);
+
   // Clear ephemeral sample state once signed into a real local account
   useEffect(() => {
-    if (vault.activeAccount) {
-      setIsSamplePreview(false);
-      setSampleMyCards([]);
-      setSampleVaultCards([]);
-      setSampleDraftedIds([]);
-      setSelectedSampleMyCardId('');
-      setSelectedSampleVaultCardId(null);
-      setSampleModalCardId(null);
+    if (vault.activeAccount && isSamplePreview) {
+      resetSampleMemoryState();
     }
-  }, [vault.activeAccount]);
+  }, [vault.activeAccount, isSamplePreview, resetSampleMemoryState]);
+
+  // Warn only when the user actually edited cards or categories in Sample Mode
+  const hasUnsavedSampleChanges =
+    isSamplePreview && (sampleDraftedIds.length > 0 || sampleCategoryDirty);
+
+  useEffect(() => {
+    if (!hasUnsavedSampleChanges || typeof window === 'undefined') return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedSampleChanges]);
 
   const enterSampleSandbox = useCallback(async () => {
     const { SAMPLE_MY_CARDS, SAMPLE_VAULT_CARDS } = await import('./constants/sampleCards');
     const clonedMy = SAMPLE_MY_CARDS.map((c) => ({ ...c, data: { ...c.data } }));
     const clonedVault = SAMPLE_VAULT_CARDS.map((c) => ({ ...c, data: { ...c.data } }));
+    const initialCats = new Set<string>(DEFAULT_VAULT_CATEGORIES);
+    for (const c of clonedVault) {
+      if (c.category && c.category.trim()) {
+        initialCats.add(c.category.trim());
+      }
+    }
     setSampleMyCards(clonedMy);
     setSampleVaultCards(clonedVault);
     setSampleDraftedIds([]);
+    setSampleCategories(Array.from(initialCats));
+    setSampleCategoryDirty(false);
+    setSamplePin(null);
+    setSampleIsLocked(false);
+    setSampleBioRegistered(false);
+    setIsSampleExitConfirmOpen(false);
     setSelectedSampleMyCardId(clonedMy[0]?.id || '');
     setSelectedSampleVaultCardId(null);
     setSampleModalCardId(null);
@@ -239,6 +294,23 @@ export default function App() {
     setActiveTab('my-card');
     setIsSamplePreview(true);
   }, []);
+
+  const handleRequestExitSample = useCallback(() => {
+    if (sampleDraftedIds.length > 0 || sampleCategoryDirty) {
+      setIsSampleExitConfirmOpen(true);
+      return;
+    }
+    resetSampleMemoryState();
+  }, [sampleDraftedIds.length, sampleCategoryDirty, resetSampleMemoryState]);
+
+  const handleResetSampleData = useCallback(async () => {
+    await enterSampleSandbox();
+    showToast(
+      locale === 'en'
+        ? 'Sample preview reset to default state.'
+        : '샘플 데이터가 기본 상태로 초기화되었습니다.'
+    );
+  }, [enterSampleSandbox, showToast, locale]);
 
   const exitSampleToCreateAccount = useCallback(
     (toastMsg?: string) => {
@@ -256,15 +328,188 @@ export default function App() {
     return [...sampleMyCards, ...sampleVaultCards].filter((c) => draftedSet.has(c.id));
   }, [isSamplePreview, sampleDraftedIds, sampleMyCards, sampleVaultCards]);
 
-  const sampleCategories = React.useMemo(() => {
-    const merged = new Set<string>(DEFAULT_VAULT_CATEGORIES);
+  const handleSampleAddCategory = useCallback(
+    (rawName: string) => {
+      const trimmed = rawName.trim();
+      if (!trimmed) {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          error: locale === 'en' ? 'Enter a category name.' : '카테고리 이름을 입력해 주세요.',
+        };
+      }
+      if (trimmed === '전체') {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          error: locale === 'en' ? 'This name is reserved.' : '사용할 수 없는 이름입니다.',
+        };
+      }
+      if (sampleCategories.includes(trimmed)) {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          error: locale === 'en' ? 'Category already exists.' : '이미 존재하는 카테고리입니다.',
+        };
+      }
+      const next = [...sampleCategories, trimmed];
+      setSampleCategories(next);
+      setSampleCategoryDirty(true);
+      return { ok: true, categories: next, added: trimmed };
+    },
+    [sampleCategories, locale]
+  );
+
+  const handleSampleRenameCategory = useCallback(
+    (oldName: string, newName: string) => {
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === '전체') {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          error: locale === 'en' ? 'Enter a valid category name.' : '올바른 카테고리 이름을 입력해 주세요.',
+        };
+      }
+      if (oldName !== trimmed && sampleCategories.includes(trimmed)) {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          error: locale === 'en' ? 'Category already exists.' : '이미 존재하는 카테고리입니다.',
+        };
+      }
+      const next = sampleCategories.map((c) => (c === oldName ? trimmed : c));
+      setSampleCategories(next);
+      setSampleVaultCards((prev) =>
+        prev.map((card) => (card.category === oldName ? { ...card, category: trimmed } : card))
+      );
+      setSampleCategoryDirty(true);
+      return { ok: true, categories: next, renamed: trimmed };
+    },
+    [sampleCategories, locale]
+  );
+
+  const handleSampleMergeCategories = useCallback(
+    (sourceCategory: string, targetCategory: string) => {
+      if (!sourceCategory || !targetCategory || sourceCategory === targetCategory) {
+        return {
+          ok: false,
+          categories: sampleCategories,
+          movedCount: 0,
+          error: locale === 'en' ? 'Choose two different categories.' : '서로 다른 카테고리를 선택해 주세요.',
+        };
+      }
+      const movedCount = sampleVaultCards.filter((c) => c.category === sourceCategory).length;
+      const next = sampleCategories.filter((c) => c !== sourceCategory);
+      setSampleCategories(next);
+      setSampleVaultCards((prev) =>
+        prev.map((card) =>
+          card.category === sourceCategory ? { ...card, category: targetCategory } : card
+        )
+      );
+      setSampleCategoryDirty(true);
+      return { ok: true, categories: next, target: targetCategory, movedCount };
+    },
+    [sampleCategories, sampleVaultCards, locale]
+  );
+
+  const handleSampleDeleteCategory = useCallback(
+    (targetCategory: string) => {
+      const fallback = sampleCategories.find((c) => c === '기타') || '기타';
+      const movedCount = sampleVaultCards.filter((c) => c.category === targetCategory).length;
+      const next = sampleCategories.filter((c) => c !== targetCategory);
+      if (movedCount > 0 && !next.includes(fallback)) {
+        next.push(fallback);
+      }
+      setSampleCategories(next);
+      setSampleVaultCards((prev) =>
+        prev.map((card) =>
+          card.category === targetCategory ? { ...card, category: fallback } : card
+        )
+      );
+      setSampleCategoryDirty(true);
+      return { ok: true, categories: next, movedCount, fallback };
+    },
+    [sampleCategories, sampleVaultCards]
+  );
+
+  const handleSampleResetCategories = useCallback(() => {
+    const initialCats = new Set<string>(DEFAULT_VAULT_CATEGORIES);
     for (const c of sampleVaultCards) {
       if (c.category && c.category.trim()) {
-        merged.add(c.category.trim());
+        initialCats.add(c.category.trim());
       }
     }
-    return Array.from(merged);
+    setSampleCategories(Array.from(initialCats));
+    setSampleCategoryDirty(false);
   }, [sampleVaultCards]);
+
+  const handleMergeSampleDuplicateCards = useCallback(
+    (mergedCard: StoredCard, duplicateCardIds: string[]) => {
+      const dupSet = new Set(duplicateCardIds);
+      setSampleVaultCards((prev) => [
+        mergedCard,
+        ...prev.filter((c) => c.id !== mergedCard.id && !dupSet.has(c.id)),
+      ]);
+      setSampleDraftedIds((prev) => {
+        const next = prev.filter((id) => !dupSet.has(id));
+        return next.includes(mergedCard.id) ? next : [...next, mergedCard.id];
+      });
+      showToast(
+        locale === 'en'
+          ? 'Duplicate contacts merged in memory.'
+          : '중복 명함이 임시 보관함에서 병합되었습니다.'
+      );
+    },
+    [showToast, locale]
+  );
+
+  const handleRestoreSampleBackup = useCallback(
+    (
+      payload: VaultBackupPayloadV1,
+      mode: BackupRestoreMode,
+      _mergeOptions?: BackupMergeOptions
+    ) => {
+      const incomingMy = payload.cards.filter((c) => c.isMyCard);
+      const incomingVault = payload.cards.filter((c) => !c.isMyCard);
+      if (mode === 'replace') {
+        setSampleMyCards(incomingMy);
+        setSampleVaultCards(incomingVault);
+        setSampleDraftedIds(payload.cards.map((c) => c.id));
+        if (incomingMy[0]) setSelectedSampleMyCardId(incomingMy[0].id);
+        setSelectedSampleVaultCardId(null);
+      } else {
+        setSampleMyCards((prev) => {
+          const existingIds = new Set(prev.map((c) => c.id));
+          return [...incomingMy.filter((c) => !existingIds.has(c.id)), ...prev];
+        });
+        setSampleVaultCards((prev) => {
+          const existingIds = new Set(prev.map((c) => c.id));
+          return [...incomingVault.filter((c) => !existingIds.has(c.id)), ...prev];
+        });
+        setSampleDraftedIds((prev) => {
+          const next = new Set(prev);
+          payload.cards.forEach((c) => next.add(c.id));
+          return Array.from(next);
+        });
+      }
+      if (payload.categories && payload.categories.length > 0) {
+        setSampleCategories((prev) => {
+          const next = new Set(mode === 'replace' ? DEFAULT_VAULT_CATEGORIES : prev);
+          payload.categories.forEach((cat) => {
+            if (cat && cat.trim()) next.add(cat.trim());
+          });
+          return Array.from(next);
+        });
+        setSampleCategoryDirty(true);
+      }
+      showToast(
+        locale === 'en'
+          ? 'Backup restored to temporary sample memory only.'
+          : '백업 데이터가 임시 샘플 메모리에 복원되었습니다.'
+      );
+    },
+    [showToast, locale]
+  );
 
   const handleOpenSampleCreateMyCard = useCallback(() => {
     const slugSuffix = String(Date.now()).slice(-4);
@@ -852,8 +1097,14 @@ export default function App() {
       return true;
     }
 
+    if (isSampleExitConfirmOpen) {
+      setIsSampleExitConfirmOpen(false);
+      return true;
+    }
+
     const isLockScreenActive =
-      vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount);
+      (vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount)) ||
+      (isSamplePreview && sampleIsLocked && Boolean(samplePin));
 
     if (!isLockScreenActive) {
       if (modals.isSettingsOpen) {
@@ -977,16 +1228,7 @@ export default function App() {
     }
 
     if (isSamplePreview) {
-      setIsSamplePreview(false);
-      setSampleMyCards([]);
-      setSampleVaultCards([]);
-      setSampleDraftedIds([]);
-      setSelectedSampleMyCardId('');
-      setSelectedSampleVaultCardId(null);
-      setSampleModalCardId(null);
-      setIsFlipped(false);
-      setIsMemoOpen(false);
-      setActiveTab('my-card');
+      handleRequestExitSample();
       return true;
     }
 
@@ -1002,6 +1244,10 @@ export default function App() {
     modals,
     isMemoOpen,
     isSamplePreview,
+    sampleIsLocked,
+    samplePin,
+    isSampleExitConfirmOpen,
+    handleRequestExitSample,
     activeTab,
     selectedSampleVaultCardId,
     isFlipped,
@@ -1098,32 +1344,31 @@ export default function App() {
           accountsList={vault.accountsList}
           myCardsCount={vault.myCards.length}
           vaultCardsCount={vault.vaultCards.length}
-          isPinConfigured={vault.isPinConfigured}
-          isLocked={vault.isLocked}
+          isPinConfigured={isSamplePreview ? Boolean(samplePin) : vault.isPinConfigured}
+          isLocked={isSamplePreview ? sampleIsLocked : vault.isLocked}
           isSettingsOpen={modals.isSettingsOpen}
           settingsMenuRef={modals.settingsMenuRef}
           isPwaInstalled={pwa.isInstalled}
           isPwaInstallable={pwa.isInstallable}
           onTabChange={handleTabChange}
           onExitSampleToCreateAccount={() => exitSampleToCreateAccount()}
-          onExitSample={() => {
-            setIsSamplePreview(false);
-            setSampleMyCards([]);
-            setSampleVaultCards([]);
-            setSampleDraftedIds([]);
-            setSelectedSampleMyCardId('');
-            setSelectedSampleVaultCardId(null);
-            setSampleModalCardId(null);
-            setIsFlipped(false);
-            setIsMemoOpen(false);
-            setActiveTab('my-card');
-          }}
+          onExitSample={handleRequestExitSample}
           onLoginAccount={vault.handleLoginAccount}
           onLogoutAccount={vault.handleLogoutAccount}
-          onLockApp={vault.lockApp}
+          onLockApp={
+            isSamplePreview
+              ? () => {
+                  if (samplePin) setSampleIsLocked(true);
+                }
+              : vault.lockApp
+          }
           onOpenCreateAccount={modals.openCreateAccount}
           onOpenPinConfig={modals.openPinConfig}
           onOpenBackup={(tab) => {
+            if (isSamplePreview) {
+              modals.openBackup(tab);
+              return;
+            }
             vault.requireUnlock(() => {
               modals.openBackup(tab);
             });
@@ -1138,6 +1383,16 @@ export default function App() {
           isPublicInfoPage={Boolean(publicInfoRoute)}
           onNavigatePath={navigateToPublicPath}
         />
+
+        {/* Minimal Sample Mode Non-Persistence Notice Bar */}
+        {isSamplePreview && !publicInfoRoute && (
+          <SampleModeBanner
+            draftCount={sampleDraftCards.length}
+            hasCategoryChanges={sampleCategoryDirty}
+            onCreateAccount={() => exitSampleToCreateAccount()}
+            onExitSample={handleRequestExitSample}
+          />
+        )}
 
         {/* Main Showcase Viewport */}
         <main
@@ -1320,6 +1575,13 @@ export default function App() {
                     <VaultView
                       isSampleMode={true}
                       onRequestCreateAccount={() => exitSampleToCreateAccount()}
+                      externalCategories={sampleCategories}
+                      onSampleAddCategory={handleSampleAddCategory}
+                      onSampleRenameCategory={handleSampleRenameCategory}
+                      onSampleMergeCategories={handleSampleMergeCategories}
+                      onSampleDeleteCategory={handleSampleDeleteCategory}
+                      onSampleResetCategories={handleSampleResetCategories}
+                      onMergeDuplicateCards={handleMergeSampleDuplicateCards}
                       cards={sampleVaultCards}
                       onSelectCard={(selected) => {
                         setIsFlipped(false);
@@ -1892,6 +2154,7 @@ export default function App() {
 
         {/* Declarative Centralized Modals Container */}
         {((vault.isLocked && vault.isPinConfigured && Boolean(vault.activeAccount)) ||
+          (isSamplePreview && sampleIsLocked && Boolean(samplePin)) ||
           modals.isCreateAccountOpen ||
           modals.isShareOpen ||
           modals.isQrOpen ||
@@ -1917,12 +2180,28 @@ export default function App() {
             categories={isSamplePreview ? sampleCategories : undefined}
             isSamplePreview={isSamplePreview}
             sampleDraftCards={isSamplePreview ? sampleDraftCards : undefined}
+            sampleCategories={isSamplePreview ? sampleCategories : undefined}
+            sampleCategoryChanged={isSamplePreview ? sampleCategoryDirty : false}
+            samplePin={isSamplePreview ? samplePin : null}
+            onSampleSetPin={(nextPin) => setSamplePin(nextPin)}
+            onSampleClearPin={() => {
+              setSamplePin(null);
+              setSampleIsLocked(false);
+              setSampleBioRegistered(false);
+            }}
+            sampleBiometricRegistered={isSamplePreview ? sampleBioRegistered : false}
+            onSampleToggleBiometric={(registered) => setSampleBioRegistered(registered)}
             activeAccountName={vault.activeAccount?.displayName}
-            onLogoutAccount={vault.handleLogoutAccount}
+            onLogoutAccount={isSamplePreview ? resetSampleMemoryState : vault.handleLogoutAccount}
             onCreateLocalAccount={vault.handleCreateLocalAccount}
             onImportCards={isSamplePreview ? handleImportSampleCards : vault.handleImportCards}
-            onRestoreBackup={vault.handleRestoreVaultBackup}
-            onApplyP2PPayload={handleApplyP2PTransfer}
+            onRestoreBackup={isSamplePreview ? handleRestoreSampleBackup : vault.handleRestoreVaultBackup}
+            onApplyP2PPayload={
+              isSamplePreview
+                ? (payload, mode) =>
+                    handleRestoreSampleBackup(toBackupPayloadFromP2P(payload), mode)
+                : handleApplyP2PTransfer
+            }
             isOwner={!isPublicExternalView}
             printConfig={printConfig}
             setPrintConfig={setPrintConfig}
@@ -1937,14 +2216,16 @@ export default function App() {
                     }
                   }
             }
-            onConfirmReset={vault.handleConfirmReset}
-            isLocked={vault.isLocked}
-            isPinConfigured={vault.isPinConfigured}
-            unlockApp={vault.unlockApp}
-            refreshPinStatus={vault.refreshPinStatus}
+            onConfirmReset={isSamplePreview ? handleResetSampleData : vault.handleConfirmReset}
+            isLocked={isSamplePreview ? sampleIsLocked : vault.isLocked}
+            isPinConfigured={isSamplePreview ? Boolean(samplePin) : vault.isPinConfigured}
+            unlockApp={isSamplePreview ? () => setSampleIsLocked(false) : vault.unlockApp}
+            refreshPinStatus={isSamplePreview ? () => {} : vault.refreshPinStatus}
             setCards={vault.setCards}
             showToast={showToast}
-            onBiometricUnlock={vault.handleBiometricUnlock}
+            onBiometricUnlock={
+              isSamplePreview ? () => setSampleIsLocked(false) : vault.handleBiometricUnlock
+            }
           />
         )}
 
@@ -1996,6 +2277,55 @@ export default function App() {
           onStay={handleStayInApp}
           onConfirmExit={handleConfirmExit}
         />
+
+        {/* Sample Mode Unsaved Edits Exit Confirmation Dialog */}
+        {isSampleExitConfirmOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--app-overlay)] backdrop-blur-md animate-in fade-in duration-150"
+            onClick={() => setIsSampleExitConfirmOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="sample-exit-confirm-title"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] shadow-[var(--app-shadow)] p-6 space-y-4"
+            >
+              <div className="space-y-1.5">
+                <h3
+                  id="sample-exit-confirm-title"
+                  className="text-base font-semibold tracking-tight text-[var(--app-text)]"
+                >
+                  {locale === 'en' ? 'Exit Sample Mode?' : '샘플 모드를 나가시겠어요?'}
+                </h3>
+                <p className="text-xs text-[var(--app-text-muted)] leading-relaxed">
+                  {locale === 'en'
+                    ? 'Cards and categories edited in Sample Mode are not saved and will be cleared if you leave.'
+                    : '샘플에서 수정한 명함과 카테고리는 저장되지 않으며, 지금 나가면 모두 초기화됩니다.'}
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSampleExitConfirmOpen(false);
+                    exitSampleToCreateAccount();
+                  }}
+                  className="flex-1 h-10 px-4 rounded-xl bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer whitespace-nowrap"
+                >
+                  {locale === 'en' ? 'Create Account & Keep' : '계정 만들고 이어가기'}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetSampleMemoryState}
+                  className="h-10 px-4 rounded-xl border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {locale === 'en' ? 'Leave' : '나가기'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* PRINT-ONLY VECTOR CONTAINER (Triggered on window.print()) */}

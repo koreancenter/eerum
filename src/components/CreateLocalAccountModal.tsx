@@ -20,6 +20,7 @@ interface CreateLocalAccountModalProps {
   onClose: () => void;
   onCreateAccount: (params: CreateLocalAccountSubmitParams) => Promise<LocalAccountActionResult>;
   sampleDraftCount?: number;
+  sampleCategoryChanged?: boolean;
 }
 
 export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = ({
@@ -27,6 +28,7 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
   onClose,
   onCreateAccount,
   sampleDraftCount = 0,
+  sampleCategoryChanged = false,
 }) => {
   const { isEn, t } = useLocale();
   const [displayName, setDisplayName] = useState('');
@@ -42,7 +44,7 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
   const [legacyPin, setLegacyPin] = useState('');
 
   const hasSampleDrafts = sampleDraftCount > 0;
-  const [importSampleDrafts, setImportSampleDrafts] = useState(hasSampleDrafts);
+  const hasSampleCarryover = hasSampleDrafts || sampleCategoryChanged;
 
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,7 +58,6 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
     setPin('');
     setConfirmPin('');
     setEnableBiometrics(false);
-    setImportSampleDrafts(sampleDraftCount > 0);
     setError(null);
     setIsSubmitting(false);
 
@@ -134,7 +135,7 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
         enableBiometrics: Boolean(usePin && enableBiometrics),
         importLegacyData: hasLegacyData ? importLegacyData : false,
         legacyPin: hasLegacyData && importLegacyData && legacyPinProtected ? legacyPin : undefined,
-        includeSampleDrafts: hasSampleDrafts ? importSampleDrafts : false,
+        includeSampleDrafts: hasSampleDrafts,
       });
 
       if (!result.ok) {
@@ -350,28 +351,22 @@ export const CreateLocalAccountModal: React.FC<CreateLocalAccountModalProps> = (
             </div>
           )}
 
-          {/* 4. Optional Sample Drafts Transfer */}
-          {hasSampleDrafts && (
-            <div className="rounded-2xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] p-4">
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-                <span className="text-xs font-medium text-[var(--app-text)]">
-                  {isEn
-                    ? 'Save cards drafted in Sample Mode to new account'
-                    : '체험 중 만든 명함 새 계정에 바로 저장하기'}
-                  <span className="ml-1.5 text-[11px] font-normal text-[var(--app-text-muted)] tabular-nums">
-                    {isEn ? `${sampleDraftCount}` : `${sampleDraftCount}장`}
-                  </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={importSampleDrafts}
-                  onChange={(e) => {
-                    setImportSampleDrafts(e.target.checked);
-                    if (error) setError(null);
-                  }}
-                  className="w-4 h-4 accent-[var(--app-accent)] rounded cursor-pointer shrink-0"
-                />
-              </label>
+          {/* 4. Automatic Sample Drafts Carryover Notice */}
+          {hasSampleCarryover && (
+            <div className="rounded-2xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] px-4 py-3">
+              <p className="text-xs text-[var(--app-text-muted)] leading-relaxed">
+                {hasSampleDrafts && sampleCategoryChanged
+                  ? isEn
+                    ? `${sampleDraftCount} edited card(s) and updated categories from Sample Mode will be carried over automatically.`
+                    : `샘플에서 작성·수정한 명함 ${sampleDraftCount}장과 변경된 카테고리가 새 계정에 자동으로 이어집니다.`
+                  : hasSampleDrafts
+                    ? isEn
+                      ? `${sampleDraftCount} edited card(s) from Sample Mode will be carried over automatically.`
+                      : `샘플에서 작성·수정한 명함 ${sampleDraftCount}장이 새 계정에 자동으로 이어집니다.`
+                    : isEn
+                      ? 'Updated categories from Sample Mode will be carried over automatically.'
+                      : '샘플에서 변경한 카테고리가 새 계정에 자동으로 이어집니다.'}
+              </p>
             </div>
           )}
 
