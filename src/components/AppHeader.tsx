@@ -24,7 +24,6 @@ import { LocaleToggle } from './LocaleToggle';
 import { useLocale } from '../hooks/useLocale';
 import type { ActiveTab } from '../hooks/useCardVault';
 import type { LocalAccountMeta } from '../utils/localAccount';
-import type { LegalDocType } from './LegalModal';
 
 export interface AppHeaderProps {
   isUnauthenticatedExternalVisitor: boolean;
@@ -57,8 +56,6 @@ export interface AppHeaderProps {
   onOpenBiometrics: () => void;
   onOpenSync: () => void;
   onClickPwaInstall: () => void;
-  onOpenAbout: () => void;
-  onOpenLegal?: (doc: LegalDocType) => void;
   onOpenReset: () => void;
   onShowToast: (msg: string) => void;
   isPublicInfoPage?: boolean;
@@ -96,8 +93,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onOpenBiometrics,
   onOpenSync,
   onClickPwaInstall,
-  onOpenAbout,
-  onOpenLegal,
   onOpenReset,
   onShowToast,
   isPublicInfoPage = false,
@@ -153,9 +148,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
         </>
       ) : isLoggedOutLanding || isPublicInfoPage ? (
-        /* Minimal Unauthenticated Welcome & Public Info Header: Theme Selector + Locale + About */
+        /* Minimal Unauthenticated Welcome & Public Info Header */
         <>
-          <div className="flex items-center gap-2 header-full-nav">
+          <div className="flex items-center header-full-nav">
             {onNavigatePath ? (
               <a
                 href="/"
@@ -164,28 +159,25 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   e.preventDefault();
                   onNavigatePath('/');
                 }}
-                className="text-sm font-black tracking-tight text-[var(--app-text)] hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
+                className="min-h-[38px] inline-flex items-center text-[15px] font-black tracking-tight text-[var(--app-text)] hover:opacity-75 transition-opacity whitespace-nowrap shrink-0"
               >
                 eerum
               </a>
             ) : (
-              <span className="text-sm font-black tracking-tight text-[var(--app-text)] select-none">
+              <span className="min-h-[38px] inline-flex items-center text-[15px] font-black tracking-tight text-[var(--app-text)] select-none whitespace-nowrap shrink-0">
                 eerum
               </span>
             )}
-            <span className="hidden sm:inline text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--app-text-muted)]">
-              {t.header.landingSubtitle}
-            </span>
           </div>
 
-          <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-h-[32px] header-full-nav">
+          <div className="flex items-center justify-end gap-1 sm:gap-1.5 min-h-[38px] header-full-nav">
             <AppThemeSelector />
             <LocaleToggle />
             {!isPwaInstalled && (
               <button
                 type="button"
                 onClick={onClickPwaInstall}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] min-w-[38px] sm:min-w-0 px-2.5 rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
                 title={t.header.pwaInstall}
                 aria-label={t.header.pwaInstall}
               >
@@ -193,7 +185,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 <span className="hidden sm:inline">{t.header.installAppShort}</span>
               </button>
             )}
-            {onNavigatePath ? (
+            {onNavigatePath && (
               <a
                 href={isPublicInfoPage ? '/' : '/about'}
                 onClick={(e) => {
@@ -201,7 +193,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   e.preventDefault();
                   onNavigatePath(isPublicInfoPage ? '/' : '/about');
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[36px] min-w-[38px] sm:min-w-0 px-2.5 rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
                 title={isPublicInfoPage ? t.common.back : t.header.aboutFull}
                 aria-label={isPublicInfoPage ? t.common.back : t.header.aboutShort}
               >
@@ -210,27 +202,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   {isPublicInfoPage ? t.common.back : t.header.aboutShort}
                 </span>
               </a>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenAbout}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                title={t.header.aboutFull}
-                aria-label={t.header.aboutShort}
-              >
-                <Compass className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.header.aboutShort}</span>
-              </button>
             )}
           </div>
         </>
       ) : (
         <>
-          {/* Left Spacer / Brand Indicator for Header Balance on sm+ */}
+          {/* Left Brand Indicator for Header Balance on sm+ */}
           <div className="hidden sm:flex sm:flex-1 items-center justify-start header-full-nav">
-            <span className="text-xs font-black tracking-tight text-[var(--app-text-muted)] select-none">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('my-card')}
+              className="text-sm font-black tracking-tight text-[var(--app-text)] hover:opacity-75 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+              aria-label={t.header.myCard}
+            >
               eerum
-            </span>
+            </button>
           </div>
 
           {/* Compressed Mini Icon in Landscape Mode */}
@@ -282,7 +268,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <nav aria-label={t.header.mainNavAria} className="flex items-center gap-1 sm:gap-1.5 min-w-0 header-full-nav">
             <button
               onClick={() => handleSelectTab('my-card')}
-              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+              className={`flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
                 isMyCardTabActive
                   ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] shadow-sm'
                   : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)]'
@@ -294,7 +280,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
             <button
               onClick={() => handleSelectTab('vault')}
-              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+              className={`flex items-center gap-1.5 min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
                 isVaultTabActive
                   ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] shadow-sm'
                   : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)]'
@@ -316,7 +302,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           </nav>
 
           {/* Right Header: Theme + Locale + Sample CTA OR Logged-In Account Pill, Lock & Settings */}
-          <div className="sm:flex-1 flex items-center justify-end gap-1 sm:gap-2 min-h-[32px] relative shrink-0 header-full-nav">
+          <div className="sm:flex-1 flex items-center justify-end gap-1 sm:gap-1.5 min-h-[38px] relative shrink-0 header-full-nav">
             <AppThemeSelector />
             <LocaleToggle />
 
@@ -353,7 +339,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                       }}
                       aria-expanded={isAccountMenuOpen}
                       aria-haspopup="menu"
-                      className="h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                      className="min-h-[38px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
                       title={t.header.localAccountTitle(activeAccount.displayName)}
                     >
                       <UserCheck className="w-3.5 h-3.5 text-[var(--app-accent)] shrink-0" />
@@ -483,7 +469,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                       onLockApp();
                       onShowToast(t.header.screenLockedToast);
                     }}
-                    className="p-2 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                    className="min-w-[38px] min-h-[38px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
                     title={t.header.lockScreenTitle}
                     aria-label={t.header.lockScreen}
                   >
@@ -499,7 +485,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     }}
                     aria-expanded={isSettingsOpen}
                     aria-haspopup="menu"
-                    className="p-2 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                    className="min-w-[38px] min-h-[38px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
                     title={t.header.settingsTitle}
                     aria-label={t.header.settingsAria}
                   >
@@ -589,28 +575,36 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
                       <div className="my-1 border-t border-[var(--app-border)]" />
 
-                      <button
-                        onClick={() => {
-                          onCloseSettings();
-                          onOpenAbout();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
-                      >
-                        <Compass className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                        <span>{t.header.aboutFull}</span>
-                      </button>
+                      {onNavigatePath && (
+                        <>
+                          <a
+                            href="/about"
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              onCloseSettings();
+                              onNavigatePath('/about');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
+                          >
+                            <Compass className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                            <span>{t.header.aboutFull}</span>
+                          </a>
 
-                      {onOpenLegal && (
-                        <button
-                          onClick={() => {
-                            onCloseSettings();
-                            onOpenLegal('privacy');
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
-                        >
-                          <FileText className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                          <span>{t.header.legalPrivacyTerms}</span>
-                        </button>
+                          <a
+                            href="/privacy"
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                              e.preventDefault();
+                              onCloseSettings();
+                              onNavigatePath('/privacy');
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] transition-colors cursor-pointer text-left"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                            <span>{t.header.legalPrivacyTerms}</span>
+                          </a>
+                        </>
                       )}
 
                       <button

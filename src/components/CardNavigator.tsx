@@ -78,7 +78,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
   onModeChange,
   allowModeToggle = false,
 }) => {
-  const { t } = useLocale();
+  const { t, isEn } = useLocale();
   const isVaultVariant = variant === 'vault';
   const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -694,113 +694,120 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
         <div
           role="toolbar"
           aria-label={t.cardActions.myCardToolbarAria}
-          className={`w-full flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 ${
-            totalSlides > 1 ? 'mt-2 md:mt-4' : 'mt-4'
+          className={`w-full flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 ${
+            totalSlides > 1 ? 'mt-2.5 md:mt-5' : 'mt-4 sm:mt-5'
           } px-2`}
         >
-          <button
-            type="button"
-            onClick={() => {
-              triggerTactileHaptic(6);
-              if (onOpenQuickQr) {
-                onOpenQuickQr(activeCard);
-              } else {
-                onOpenShare(activeCard);
-              }
-            }}
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-            title={t.cardActions.quickQr}
-            aria-label={t.cardActions.quickQr}
-          >
-            <QrCode className="w-4 h-4 stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              triggerTactileHaptic(6);
-              if (onOpenNfc) {
-                onOpenNfc(activeCard);
-              } else {
-                onOpenShare(activeCard);
-              }
-            }}
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-            title={t.cardActions.nfc}
-            aria-label={t.cardActions.nfc}
-          >
-            <Nfc className="w-4 h-4 stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={async () => {
-              triggerTactileHaptic(6);
-              const targetUrl = getCardShareUrl(activeCard);
-              try {
-                await navigator.clipboard.writeText(targetUrl);
-                setCopiedCardId(activeCard.id);
-                if (copyTimerRef.current !== null) {
-                  window.clearTimeout(copyTimerRef.current);
-                }
-                copyTimerRef.current = window.setTimeout(() => {
-                  setCopiedCardId(null);
-                }, 2000);
-                onShowToast?.(t.cardActions.linkCopiedToast);
-              } catch {
-                onShowToast?.(t.cardActions.linkCopyFailedToast);
-              }
-            }}
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-            title={t.cardActions.copyLink}
-            aria-label={t.cardActions.copyLink}
-          >
-            {copiedCardId === activeCard.id ? (
-              <Check className="w-4 h-4 stroke-[2] text-emerald-500" />
-            ) : (
-              <Link2 className="w-4 h-4 stroke-[1.75]" />
-            )}
-          </button>
-
-          <span className="border-r border-[var(--app-border)] h-3.5 mx-0.5 self-center" aria-hidden="true" />
-
-          <button
-            type="button"
-            onClick={() => onOpenEdit?.(activeCard)}
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-            title={t.cardActions.editMyCard}
-            aria-label={t.cardActions.editMyCard}
-          >
-            <Edit3 className="w-4 h-4 stroke-[1.75]" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (onOpenPrint) {
-                onOpenPrint(activeCard);
-              } else {
-                onOpenShare(activeCard);
-              }
-            }}
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-            title={t.cardActions.print}
-            aria-label={t.cardActions.print}
-          >
-            <Printer className="w-4 h-4 stroke-[1.75]" />
-          </button>
-
-          {onDeleteCard && (
+          <div className="inline-flex items-center gap-0.5 sm:gap-1">
             <button
               type="button"
-              onClick={() => onDeleteCard(activeCard)}
-              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-              title={t.cardActions.deleteMyCard}
-              aria-label={t.cardActions.deleteMyCard}
+              onClick={() => {
+                triggerTactileHaptic(6);
+                if (onOpenQuickQr) {
+                  onOpenQuickQr(activeCard);
+                } else {
+                  onOpenShare(activeCard);
+                }
+              }}
+              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.cardActions.quickQr}
+              aria-label={t.cardActions.quickQr}
             >
-              <Trash2 className="w-4 h-4 stroke-[1.75]" />
+              <QrCode className="w-4 h-4 stroke-[1.75] shrink-0" />
+              <span>QR</span>
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={() => {
+                triggerTactileHaptic(6);
+                if (onOpenNfc) {
+                  onOpenNfc(activeCard);
+                } else {
+                  onOpenShare(activeCard);
+                }
+              }}
+              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.cardActions.nfc}
+              aria-label={t.cardActions.nfc}
+            >
+              <Nfc className="w-4 h-4 stroke-[1.75] shrink-0" />
+              <span>NFC</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                triggerTactileHaptic(6);
+                const targetUrl = getCardShareUrl(activeCard);
+                try {
+                  await navigator.clipboard.writeText(targetUrl);
+                  setCopiedCardId(activeCard.id);
+                  if (copyTimerRef.current !== null) {
+                    window.clearTimeout(copyTimerRef.current);
+                  }
+                  copyTimerRef.current = window.setTimeout(() => {
+                    setCopiedCardId(null);
+                  }, 2000);
+                  onShowToast?.(t.cardActions.linkCopiedToast);
+                } catch {
+                  onShowToast?.(t.cardActions.linkCopyFailedToast);
+                }
+              }}
+              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.cardActions.copyLink}
+              aria-label={t.cardActions.copyLink}
+            >
+              {copiedCardId === activeCard.id ? (
+                <Check className="w-4 h-4 stroke-[2] text-emerald-500 shrink-0" />
+              ) : (
+                <Link2 className="w-4 h-4 stroke-[1.75] shrink-0" />
+              )}
+              <span>{copiedCardId === activeCard.id ? (isEn ? 'Copied' : '복사됨') : isEn ? 'Copy' : '복사'}</span>
+            </button>
+          </div>
+
+          <span className="border-r border-[var(--app-border)] h-4 mx-1 self-center shrink-0" aria-hidden="true" />
+
+          <div className="inline-flex items-center gap-0.5 sm:gap-1">
+            <button
+              type="button"
+              onClick={() => onOpenEdit?.(activeCard)}
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.cardActions.editMyCard}
+              aria-label={t.cardActions.editMyCard}
+            >
+              <Edit3 className="w-4 h-4 stroke-[1.75]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenPrint) {
+                  onOpenPrint(activeCard);
+                } else {
+                  onOpenShare(activeCard);
+                }
+              }}
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              title={t.cardActions.print}
+              aria-label={t.cardActions.print}
+            >
+              <Printer className="w-4 h-4 stroke-[1.75]" />
+            </button>
+
+            {onDeleteCard && (
+              <button
+                type="button"
+                onClick={() => onDeleteCard(activeCard)}
+                className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-rose-500 hover:bg-rose-500/10 active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                title={t.cardActions.deleteMyCard}
+                aria-label={t.cardActions.deleteMyCard}
+              >
+                <Trash2 className="w-4 h-4 stroke-[1.75]" />
+              </button>
+            )}
+          </div>
         </div>
       ) : null}
     </div>

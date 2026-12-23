@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { Maximize2, RefreshCw } from 'lucide-react';
 import { CardCreationMode, CardLayoutType, CardTheme, CardFeatures, CardData } from '../../types/card';
 import { isVerticalLayout } from '../../constants/templates';
 import { BusinessCardFront } from '../BusinessCardFront';
@@ -21,7 +22,10 @@ interface EditorPreviewPanelProps {
   htmlBack: string;
   previewFace: 'front' | 'back';
   onFlipPreviewFace: () => void;
+  onSetPreviewFace?: (face: 'front' | 'back') => void;
+  onExpandPreview?: () => void;
   isMobileModal?: boolean;
+  inlineCompact?: boolean;
 }
 
 export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
@@ -38,7 +42,10 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
   htmlBack,
   previewFace,
   onFlipPreviewFace,
+  onSetPreviewFace,
+  onExpandPreview,
   isMobileModal = false,
+  inlineCompact = false,
 }) => {
   const { isEn } = useLocale();
   const isCompletelyEmpty =
@@ -85,39 +92,78 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
   const sanitizedFront = useMemo(() => sanitizeHtml(htmlFront), [htmlFront]);
   const sanitizedBack = useMemo(() => sanitizeHtml(htmlBack), [htmlBack]);
 
-  return (
-    <div
-      className={
-        isMobileModal
-          ? 'w-full flex-1 flex flex-col items-center justify-center p-3 sm:p-5 relative select-none'
-          : 'hidden lg:flex order-1 lg:order-2 col-span-12 lg:col-span-7 flex-shrink-0 min-h-0 flex-col items-center justify-center bg-[var(--app-surface-subtle)] border-b lg:border-b-0 lg:border-l border-[var(--editor-divider)] px-4 py-3 sm:px-8 sm:py-6 lg:p-12 relative overflow-hidden select-none'
-      }
-    >
-      {/* Subtle Ambient Gallery Illumination */}
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[var(--app-text)]/[0.025] via-transparent to-transparent" />
+  const setFace = (face: 'front' | 'back') => {
+    if (onSetPreviewFace) {
+      onSetPreviewFace(face);
+    } else if (previewFace !== face) {
+      onFlipPreviewFace();
+    }
+  };
 
-      {/* Centered Card Stage */}
+  const ratioLabel = isVerticalCard
+    ? isEn
+      ? '5:8 Portrait'
+      : '세로 5:8'
+    : isEn
+      ? '9:5 Landscape'
+      : '가로 9:5';
+
+  const cardStageWidthClass = isVerticalCard
+    ? inlineCompact
+      ? 'w-full max-w-[140px] aspect-[5/8]'
+      : isMobileModal
+        ? 'w-full max-w-[230px] sm:max-w-[260px] aspect-[5/8]'
+        : 'w-full max-w-[280px] aspect-[5/8]'
+    : inlineCompact
+      ? 'w-full max-w-[252px] aspect-[9/5]'
+      : isMobileModal
+        ? 'w-full max-w-[340px] sm:max-w-[420px] aspect-[9/5]'
+        : 'w-full max-w-[480px] aspect-[9/5]';
+
+  const cardElement = (
+    <div
+      className={`${cardStageWidthClass} flex-shrink-0 min-h-0 transition-transform duration-300 motion-reduce:transition-none relative [perspective:1200px] cursor-pointer group`}
+      onClick={onFlipPreviewFace}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onFlipPreviewFace();
+        }
+      }}
+      aria-label={isEn ? 'Flip card preview' : '명함 미리보기 앞·뒷면 전환'}
+      title={isEn ? 'Click to flip card' : '클릭하여 면 전환'}
+    >
       <div
-        className={`${
-          isVerticalCard
-            ? isMobileModal
-              ? 'w-full max-w-[220px] sm:max-w-[260px] aspect-[5/8]'
-              : 'w-full max-w-[280px] aspect-[5/8]'
-            : isMobileModal
-              ? 'w-full max-w-[340px] sm:max-w-[420px] aspect-[9/5]'
-              : 'w-full max-w-[480px] aspect-[9/5]'
-        } flex-shrink-0 min-h-0 transition-transform duration-300 relative [perspective:1200px] cursor-pointer group`}
-        onClick={onFlipPreviewFace}
-        title={isEn ? 'Click to flip card' : '클릭하여 면 전환'}
+        className={`w-full h-full relative rounded-xl sm:rounded-2xl transition-transform duration-500 ease-out motion-reduce:transition-none [transform-style:preserve-3d] group-hover:scale-[1.01] shadow-[var(--app-shadow)] ring-1 ring-[var(--editor-control-border)] ${
+          previewFace === 'back' ? '[transform:rotateY(180deg)]' : '[transform:rotateY(0deg)]'
+        }`}
       >
-        <div
-          className={`w-full h-full relative rounded-xl sm:rounded-2xl transition-transform duration-500 ease-out [transform-style:preserve-3d] group-hover:scale-[1.01] shadow-[var(--app-shadow)] ring-1 ring-[var(--editor-control-border)] ${
-            previewFace === 'back' ? '[transform:rotateY(180deg)]' : '[transform:rotateY(0deg)]'
-          }`}
-        >
-          {/* Front Face */}
-          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
-            {creationMode === 'template' && (
+        {/* Front Face */}
+        <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
+          {creationMode === 'template' && (
+            <div className="w-full h-full flex items-center justify-center">
+              <BusinessCardFront
+                data={cardDataForPreview}
+                theme={theme}
+                layout_type={layoutType}
+                card_features={features}
+                isPrintPreview={false}
+                hideBorder={true}
+              />
+            </div>
+          )}
+
+          {creationMode === 'photo' && (
+            frontImageUrl ? (
+              <img
+                src={frontImageUrl}
+                alt={formData.name || (isEn ? 'Card front' : '명함 앞면')}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
+              />
+            ) : (
               <div className="w-full h-full flex items-center justify-center">
                 <BusinessCardFront
                   data={cardDataForPreview}
@@ -128,52 +174,52 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                   hideBorder={true}
                 />
               </div>
-            )}
+            )
+          )}
 
-            {creationMode === 'photo' && (
-              frontImageUrl ? (
-                <img
-                  src={frontImageUrl}
-                  alt={formData.name || (isEn ? 'Card front' : '명함 앞면')}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
+          {(creationMode === 'custom_html' || (creationMode as string) === 'custom') && (
+            sanitizedFront ? (
+              <div className="w-full h-full overflow-hidden rounded-xl sm:rounded-2xl flex items-center justify-center">
+                <SandboxedCardRenderer
+                  html={sanitizedFront}
+                  isPortrait={isVerticalCard}
+                  isPrintPreview={false}
                 />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <BusinessCardFront
-                    data={cardDataForPreview}
-                    theme={theme}
-                    layout_type={layoutType}
-                    card_features={features}
-                    isPrintPreview={false}
-                    hideBorder={true}
-                  />
-                </div>
-              )
-            )}
+              </div>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[var(--app-surface)] rounded-xl sm:rounded-2xl">
+                <p className="text-xs font-medium text-[var(--editor-muted)]">
+                  {isEn ? 'Enter HTML code to preview' : '코드를 입력해 주세요'}
+                </p>
+              </div>
+            )
+          )}
+        </div>
 
-            {(creationMode === 'custom_html' || (creationMode as string) === 'custom') && (
-              sanitizedFront ? (
-                <div className="w-full h-full overflow-hidden rounded-xl sm:rounded-2xl flex items-center justify-center">
-                  <SandboxedCardRenderer
-                    html={sanitizedFront}
-                    isPortrait={isVerticalCard}
-                    isPrintPreview={false}
-                  />
-                </div>
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-[var(--app-surface)] border border-[var(--editor-control-border)] rounded-xl sm:rounded-2xl">
-                  <p className="text-xs font-medium text-[var(--editor-muted)]">
-                    {isEn ? 'Enter HTML code to preview' : '코드를 입력해 주세요'}
-                  </p>
-                </div>
-              )
-            )}
-          </div>
+        {/* Back Face */}
+        <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
+          {creationMode === 'template' && (
+            <div className="w-full h-full flex items-center justify-center">
+              <BusinessCardBack
+                data={cardDataForPreview}
+                theme={theme}
+                layout_type={layoutType}
+                card_features={features}
+                isPrintPreview={false}
+                hideBorder={true}
+              />
+            </div>
+          )}
 
-          {/* Back Face */}
-          <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
-            {creationMode === 'template' && (
+          {creationMode === 'photo' && (
+            backImageUrl ? (
+              <img
+                src={backImageUrl}
+                alt={isEn ? 'Card back' : '명함 뒷면'}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
+              />
+            ) : (
               <div className="w-full h-full flex items-center justify-center">
                 <BusinessCardBack
                   data={cardDataForPreview}
@@ -184,54 +230,160 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                   hideBorder={true}
                 />
               </div>
-            )}
+            )
+          )}
 
-            {creationMode === 'photo' && (
-              backImageUrl ? (
-                <img
-                  src={backImageUrl}
-                  alt={isEn ? 'Card back' : '명함 뒷면'}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center">
-                  <BusinessCardBack
-                    data={cardDataForPreview}
-                    theme={theme}
-                    layout_type={layoutType}
-                    card_features={features}
-                    isPrintPreview={false}
-                    hideBorder={true}
-                  />
-                </div>
-              )
-            )}
-
-            {(creationMode === 'custom_html' || (creationMode as string) === 'custom') && (
-              sanitizedBack ? (
-                <div className="w-full h-full overflow-hidden rounded-xl sm:rounded-2xl flex items-center justify-center">
-                  <SandboxedCardRenderer
-                    html={sanitizedBack}
-                    isPortrait={isVerticalCard}
-                    isPrintPreview={false}
-                  />
-                </div>
-              ) : (
-                <BusinessCardBack
-                  data={cardDataForPreview}
-                  theme={theme}
-                  layout_type={layoutType}
-                  card_features={features}
+          {(creationMode === 'custom_html' || (creationMode as string) === 'custom') && (
+            sanitizedBack ? (
+              <div className="w-full h-full overflow-hidden rounded-xl sm:rounded-2xl flex items-center justify-center">
+                <SandboxedCardRenderer
+                  html={sanitizedBack}
+                  isPortrait={isVerticalCard}
                   isPrintPreview={false}
-                  hideBorder={true}
                 />
-              )
+              </div>
+            ) : (
+              <BusinessCardBack
+                data={cardDataForPreview}
+                theme={theme}
+                layout_type={layoutType}
+                card_features={features}
+                isPrintPreview={false}
+                hideBorder={true}
+              />
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (inlineCompact) {
+    return (
+      <div className="lg:hidden order-1 col-span-12 shrink-0 flex flex-col items-center gap-2.5 px-4 pt-3.5 pb-3 bg-[var(--app-surface-subtle)] border-b border-[var(--editor-divider)] select-none">
+        <div className="w-full flex items-center justify-between gap-2">
+          <div
+            role="tablist"
+            aria-label={isEn ? 'Preview face' : '미리보기 면 선택'}
+            className="inline-flex items-center gap-0.5 border-b border-[var(--editor-divider)]"
+          >
+            {(['front', 'back'] as const).map((face) => {
+              const active = previewFace === face;
+              return (
+                <button
+                  key={face}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFace(face)}
+                  className={`relative px-2.5 min-h-[36px] text-xs whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'text-[var(--editor-text)] font-semibold'
+                      : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                  }`}
+                >
+                  {face === 'front' ? (isEn ? 'Front' : '앞면') : isEn ? 'Back' : '뒷면'}
+                  {active && (
+                    <span className="absolute inset-x-1 -bottom-px h-[2px] bg-[var(--app-accent)]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-mono tabular-nums text-[var(--editor-muted)] whitespace-nowrap">
+              {ratioLabel}
+            </span>
+            {onExpandPreview && (
+              <button
+                type="button"
+                onClick={onExpandPreview}
+                className="min-w-[36px] min-h-[36px] rounded-lg inline-flex items-center justify-center text-[var(--editor-muted)] hover:text-[var(--editor-text)] hover:bg-[var(--app-surface)] transition-colors cursor-pointer"
+                title={isEn ? 'Expand preview' : '크게 보기'}
+                aria-label={isEn ? 'Expand preview' : '크게 보기'}
+              >
+                <Maximize2 className="w-3.5 h-3.5 stroke-[1.75]" />
+              </button>
             )}
           </div>
         </div>
+
+        <div className="w-full flex items-center justify-center py-0.5">
+          {cardElement}
+        </div>
+
+        {isCompletelyEmpty && (
+          <p className="text-[11px] text-[var(--editor-muted)] text-center leading-tight">
+            {isEn ? 'Sample shown · Updates live as you type' : '예시 화면 · 입력하면 실시간으로 반영됩니다'}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={
+        isMobileModal
+          ? 'w-full flex-1 flex flex-col items-center justify-center gap-5 p-3 sm:p-5 relative select-none'
+          : 'hidden lg:flex order-1 lg:order-2 col-span-12 lg:col-span-7 flex-shrink-0 min-h-0 flex-col items-center justify-center gap-6 bg-[var(--app-surface-subtle)] border-b lg:border-b-0 lg:border-l border-[var(--editor-divider)] px-8 py-8 lg:p-12 relative overflow-hidden select-none'
+      }
+    >
+      {/* Subtle Ambient Gallery Illumination */}
+      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[var(--app-text)]/[0.025] via-transparent to-transparent" />
+
+      {/* Centered Card Stage */}
+      <div className="relative z-10 w-full flex flex-col items-center justify-center">
+        {cardElement}
       </div>
 
+      {/* Minimal Front / Back Control & Quiet Metadata */}
+      <div className="relative z-10 flex flex-col items-center gap-2">
+        <div className="inline-flex items-center gap-1 rounded-full bg-[var(--app-surface)]/90 border border-[var(--editor-control-border)] p-1">
+          {(['front', 'back'] as const).map((face) => {
+            const active = previewFace === face;
+            return (
+              <button
+                key={face}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFace(face)}
+                className={`px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                  active
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold'
+                    : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                }`}
+              >
+                {face === 'front' ? (isEn ? 'Front' : '앞면') : isEn ? 'Back' : '뒷면'}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={onFlipPreviewFace}
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center text-[var(--editor-muted)] hover:text-[var(--editor-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer ml-0.5"
+            title={isEn ? 'Flip card' : '면 전환'}
+            aria-label={isEn ? 'Flip card' : '면 전환'}
+          >
+            <RefreshCw className="w-3.5 h-3.5 stroke-[1.75]" />
+          </button>
+        </div>
+
+        <p className="text-[11px] font-mono tabular-nums text-[var(--editor-muted)] tracking-wide text-center">
+          {previewFace === 'front' ? (isEn ? 'Front' : '앞면') : isEn ? 'Back' : '뒷면'}
+          <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
+          {ratioLabel}
+          {isCompletelyEmpty && (
+            <>
+              <span className="mx-1.5 opacity-45" aria-hidden="true">·</span>
+              <span className="font-sans tracking-normal">
+                {isEn ? 'Updates live as you type' : '입력 시 실시간 반영'}
+              </span>
+            </>
+          )}
+        </p>
+      </div>
     </div>
   );
 };

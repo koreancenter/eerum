@@ -6,7 +6,7 @@ import {
   normalizeHexColor,
   resolveThemeStyles,
 } from '../../constants/templates';
-import { ImagePlus, Pipette, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ImagePlus, Pipette, Trash2 } from 'lucide-react';
 import { THEME_OPTIONS } from '../CardEditorModal';
 import { APP_BASE_DOMAIN } from '@/utils/cardSerializer';
 import { cropAndCompressCardImage } from '../../utils/imageProcess';
@@ -179,7 +179,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
           aria-selected={subTab === 'visual_atelier'}
           onClick={() => onChangeSubTab('visual_atelier')}
           title={isEn ? 'Choose paper finish, background image, and card layout' : '지류 색상, 배경 이미지 및 명함 레이아웃 구도 선택'}
-          className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
+          className={`relative min-h-[40px] inline-flex items-center pb-1 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none transition-colors ${
             subTab === 'visual_atelier'
               ? 'text-[var(--editor-text)] font-semibold'
               : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
@@ -196,7 +196,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
           aria-selected={subTab === 'identity_profile'}
           onClick={() => onChangeSubTab('identity_profile')}
           title={isEn ? 'Enter name, affiliation, title, contact details, and address' : '성명, 소속, 직함, 연락처 및 주소 정보 입력'}
-          className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
+          className={`relative min-h-[40px] inline-flex items-center pb-1 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none transition-colors ${
             subTab === 'identity_profile'
               ? 'text-[var(--editor-text)] font-semibold'
               : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
@@ -235,7 +235,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                     aria-label={`${themeLabel} (${themeOpt.dotColor})`}
                     aria-pressed={isSelected}
                     style={{ backgroundColor: themeOpt.dotColor }}
-                    className={`w-8 h-8 rounded-full border cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none ${
+                    className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full border cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none ${
                       isSelected
                         ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
                         : 'border-black/15 dark:border-white/20'
@@ -259,7 +259,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                 }
                 aria-label={isEn ? 'Pick a custom color from palette' : '컬러 팔레트에서 사용자 색상 지정'}
                 style={{ backgroundColor: activeCustomHex || resolvedCanvasHex }}
-                className={`relative w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 shrink-0 ${
+                className={`relative w-9 h-9 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 shrink-0 ${
                   activeCustomHex
                     ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
                     : 'border-dashed border-[var(--editor-input-border-hover)]'
@@ -292,7 +292,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                 placeholder="#F8F7F4"
                 title={isEn ? 'Enter HEX color code directly (e.g. #1A2B3C)' : 'HEX 색상 코드 직접 입력 (예: #1A2B3C)'}
                 aria-label={isEn ? 'Enter HEX color code' : 'HEX 색상 코드 입력'}
-                className="w-[90px] h-8 px-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] font-mono text-xs uppercase tracking-wider transition-colors"
+                className="w-[96px] h-10 sm:h-9 px-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] font-mono text-xs uppercase tracking-wider transition-colors"
               />
             </div>
 
@@ -327,7 +327,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                     onClick={() => bgImageInputRef.current?.click()}
                     disabled={isProcessingBgImage}
                     title={isEn ? 'Select a different background image' : '다른 배경 이미지 선택'}
-                    className="h-9 px-3 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+                    className="h-10 sm:h-9 px-3.5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
                   >
                     {isProcessingBgImage
                       ? isEn ? 'Optimizing...' : '최적화 중...'
@@ -340,7 +340,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                     }
                     title={isEn ? 'Remove background image' : '배경 이미지 삭제'}
                     aria-label={isEn ? 'Remove background image' : '배경 이미지 삭제'}
-                    className="h-9 w-9 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--editor-label)] hover:text-rose-500 inline-flex items-center justify-center cursor-pointer transition-colors"
+                    className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--editor-label)] hover:text-rose-500 inline-flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5 stroke-[1.75]" />
                   </button>
@@ -351,7 +351,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                   onClick={() => bgImageInputRef.current?.click()}
                   disabled={isProcessingBgImage}
                   title={isEn ? 'Upload an image for the card background' : '명함 배경으로 사용할 이미지 업로드'}
-                  className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[var(--editor-input-bg)] border border-dashed border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-2 h-10 sm:h-9 px-3.5 rounded-lg bg-[var(--editor-input-bg)] border border-dashed border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
                 >
                   <ImagePlus className="w-3.5 h-3.5 stroke-[1.75]" />
                   <span>
@@ -421,6 +421,17 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
               </p>
             )}
           </section>
+
+          <div className="border-t border-[var(--editor-divider)] pt-4 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('identity_profile')}
+              className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>{isEn ? 'Edit Profile Details' : '인적 정보 수정'}</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -634,6 +645,17 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
               </div>
             )}
           </section>
+
+          <div className="border-t border-[var(--editor-divider)] pt-4 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('visual_atelier')}
+              className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--editor-text)] hover:opacity-75 transition-opacity cursor-pointer"
+            >
+              <span>{isEn ? 'Next: Materials & Layout' : '다음: 소재 및 구도 선택'}</span>
+              <ArrowRight className="w-3.5 h-3.5 stroke-[1.75]" />
+            </button>
+          </div>
         </div>
       )}
     </div>

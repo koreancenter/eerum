@@ -880,14 +880,6 @@ export default function App() {
         modals.closeReset();
         return true;
       }
-      if (modals.isLegalOpen) {
-        modals.closeLegal();
-        return true;
-      }
-      if (modals.isAboutOpen) {
-        modals.closeAbout();
-        return true;
-      }
       if (modals.isBackupOpen) {
         modals.closeBackup();
         return true;
@@ -1028,8 +1020,6 @@ export default function App() {
       isMemoOpen ||
       isFlipped ||
       modals.isSettingsOpen ||
-      modals.isAboutOpen ||
-      modals.isLegalOpen ||
       modals.isCreateAccountOpen ||
       modals.isEditorOpen ||
       modals.isScanOpen ||
@@ -1143,8 +1133,6 @@ export default function App() {
           onOpenBiometrics={modals.openBiometrics}
           onOpenSync={modals.openSync}
           onClickPwaInstall={handleClickPwaInstall}
-          onOpenAbout={() => modals.openAbout('philosophy')}
-          onOpenLegal={modals.openLegal}
           onOpenReset={modals.openReset}
           onShowToast={showToast}
           isPublicInfoPage={Boolean(publicInfoRoute)}
@@ -1176,6 +1164,10 @@ export default function App() {
                     if (!vault.activeAccount) {
                       modals.openCreateAccount();
                     }
+                  }}
+                  onExploreSample={async () => {
+                    await enterSampleSandbox();
+                    navigateToPublicPath('/');
                   }}
                   onShowToast={showToast}
                 />
@@ -1775,7 +1767,7 @@ export default function App() {
               >
                 eerum · Net to Dot Movement ↗
               </a>
-            ) : isLoggedOutLanding || publicInfoRoute ? (
+            ) : (
               <a
                 href="/about"
                 onClick={(e) => {
@@ -1787,103 +1779,79 @@ export default function App() {
               >
                 eerum · Net to Dot Movement
               </a>
-            ) : (
-              <button
-                type="button"
-                onClick={() => modals.openAbout('philosophy')}
-                className="text-[11px] font-mono tracking-[0.12em] text-[var(--app-text-muted)] hover:text-[var(--app-text)] transition-colors py-1 px-2 rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              >
-                eerum · Net to Dot Movement
-              </button>
             )}
 
             <nav
               aria-label={t.footer.navAria}
               className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-[11px] text-[var(--app-text-muted)]"
             >
-              {isLoggedOutLanding || publicInfoRoute || isUnauthenticatedExternalVisitor ? (
-                <>
-                  <a
-                    href="/about"
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      navigateToPublicPath('/about');
-                    }}
-                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.header.aboutShort}
-                  </a>
-                  <span aria-hidden="true" className="opacity-40 select-none">
-                    ·
-                  </span>
-                  <a
-                    href="/privacy"
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      navigateToPublicPath('/privacy');
-                    }}
-                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.footer.privacy}
-                  </a>
-                  <span aria-hidden="true" className="opacity-40 select-none">
-                    ·
-                  </span>
-                  <a
-                    href="/terms"
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                      e.preventDefault();
-                      navigateToPublicPath('/terms');
-                    }}
-                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.footer.terms}
-                  </a>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => modals.openLegal('privacy')}
-                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.footer.privacy}
-                  </button>
-                  <span aria-hidden="true" className="opacity-40 select-none">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => modals.openLegal('terms')}
-                    className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-                  >
-                    {t.footer.terms}
-                  </button>
-                </>
-              )}
+              <a
+                href="/about"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/about');
+                }}
+                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              >
+                {t.header.aboutShort}
+              </a>
               <span aria-hidden="true" className="opacity-40 select-none">
                 ·
               </span>
-              <button
-                type="button"
-                onClick={() => modals.openLegal('licenses')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/privacy');
+                }}
+                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              >
+                {t.footer.privacy}
+              </a>
+              <span aria-hidden="true" className="opacity-40 select-none">
+                ·
+              </span>
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/terms');
+                }}
+                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              >
+                {t.footer.terms}
+              </a>
+              <span aria-hidden="true" className="opacity-40 select-none">
+                ·
+              </span>
+              <a
+                href="/licenses"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/licenses');
+                }}
+                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               >
                 {t.footer.licenses}
-              </button>
+              </a>
               <span aria-hidden="true" className="opacity-40 select-none">
                 ·
               </span>
-              <button
-                type="button"
-                onClick={() => modals.openLegal('business')}
-                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              <a
+                href="/business"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigateToPublicPath('/business');
+                }}
+                className="px-2 py-1 rounded-md hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               >
                 {t.footer.business}
-              </button>
+              </a>
             </nav>
           </div>
         </footer>
@@ -1940,8 +1908,6 @@ export default function App() {
           modals.isPinConfigOpen ||
           modals.isBiometricsOpen ||
           modals.isLazyPinOpen ||
-          modals.isLegalOpen ||
-          modals.isAboutOpen ||
           modals.isResetOpen ||
           modals.isBackupOpen) && (
           <AppModals

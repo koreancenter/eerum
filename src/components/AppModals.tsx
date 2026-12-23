@@ -60,9 +60,6 @@ const BiometricsSettingModal = lazyWithRetry(() =>
 const LazyPinSetupModal = lazyWithRetry(() =>
   import('./LazyPinSetupModal').then((m) => ({ default: m.LazyPinSetupModal }))
 );
-const LegalModal = lazyWithRetry(() =>
-  import('./LegalModal').then((m) => ({ default: m.LegalModal }))
-);
 const ResetDataModal = lazyWithRetry(() =>
   import('./ResetDataModal').then((m) => ({ default: m.ResetDataModal }))
 );
@@ -71,9 +68,6 @@ const ImportContactsModal = lazyWithRetry(() =>
 );
 const VaultBackupModal = lazyWithRetry(() =>
   import('./VaultBackupModal').then((m) => ({ default: m.VaultBackupModal }))
-);
-const AboutModal = lazyWithRetry(() =>
-  import('./AboutModal').then((m) => ({ default: m.AboutModal }))
 );
 const CreateLocalAccountModal = lazyWithRetry(() =>
   import('./CreateLocalAccountModal').then((m) => ({ default: m.CreateLocalAccountModal }))
@@ -389,26 +383,6 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isOpen={modals.isLazyPinOpen}
             onClose={handleDismissLazyPin}
             onProceedSetup={handleProceedLazyPinSetup}
-          />
-        )}
-
-        {/* Legal Disclosures Modal (Privacy Policy & Terms of Service) */}
-        {modals.isLegalOpen && (
-          <LegalModal
-            isOpen={modals.isLegalOpen}
-            initialDoc={modals.legalDocType}
-            onClose={modals.closeLegal}
-          />
-        )}
-
-        {/* About & Net to Dot Philosophy Modal */}
-        {modals.isAboutOpen && (
-          <AboutModal
-            isOpen={modals.isAboutOpen}
-            initialTab={modals.aboutInitialTab}
-            onClose={modals.closeAbout}
-            onOpenLegal={modals.openLegal}
-            onShowToast={showToast}
           />
         )}
 

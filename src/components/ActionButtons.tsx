@@ -63,7 +63,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   const { t } = useLocale();
   const phoneTarget = data.phoneRaw || data.phone?.replace(/[^0-9+]/g, '');
   const iconButtonClass =
-    'w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] shrink-0';
+    'w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] shrink-0';
 
   const safeWebsiteUrl = sanitizeExternalUrl(data.website);
 

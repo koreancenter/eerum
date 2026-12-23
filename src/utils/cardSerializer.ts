@@ -392,11 +392,19 @@ export const resolveCardFromLocation = (cards: StoredCard[], fallbackCards: Stor
 export const sanitizeCardForVault = (sourceCard: StoredCard, overrides?: Partial<StoredCard>): StoredCard =>
   CardSerializer.sanitizeCardForVault(sourceCard, overrides);
 
-export function getPublicInfoRoute(pathname?: string): 'about' | 'privacy' | 'terms' | null {
+export function getPublicInfoRoute(
+  pathname?: string
+): 'about' | 'privacy' | 'terms' | 'licenses' | 'business' | null {
   const raw =
     pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
   const normalized = raw.replace(/^\/+|\/+$/g, '').toLowerCase();
-  if (normalized === 'about' || normalized === 'privacy' || normalized === 'terms') {
+  if (
+    normalized === 'about' ||
+    normalized === 'privacy' ||
+    normalized === 'terms' ||
+    normalized === 'licenses' ||
+    normalized === 'business'
+  ) {
     return normalized;
   }
   return null;

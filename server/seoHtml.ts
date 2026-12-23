@@ -3,10 +3,16 @@ import { isPlatformDomain, normalizeQueryToken } from '../src/types/api.ts';
 import { INITIAL_CARDS } from '../src/constants/sampleCards.ts';
 import {
   ABOUT_FAQS_KO,
-  BUSINESS_CONTACT_EMAIL,
+  BUSINESS_INFO_ROWS,
   CONTACT_EMAIL,
   CORE_FEATURES_KO,
   DEVELOPED_APPS,
+  LICENSE_COPYRIGHT_LINE,
+  LICENSE_INTRO_KO,
+  LICENSE_PERMITTED_KO,
+  LICENSE_PROHIBITED_KO,
+  LICENSE_WARRANTY_KO,
+  OPEN_SOURCE_LICENSES,
   PRIVACY_SECTIONS_KO,
   PUBLIC_INFO_SEO_META,
   RELATED_NETWORK_SITES,
@@ -17,7 +23,7 @@ import type { CardStorageAdapter } from './storageTypes.ts';
 
 export const DEFAULT_SEO_LASTMOD = '2026-12-13';
 
-const PUBLIC_INFO_ROUTES = new Set<string>(['about', 'privacy', 'terms']);
+const PUBLIC_INFO_ROUTES = new Set<string>(['about', 'privacy', 'terms', 'licenses', 'business']);
 
 const RESERVED_SPA_ROUTES = new Set([
   'vault',
@@ -32,6 +38,8 @@ const RESERVED_INFRA_ROUTES = new Set([
   'about',
   'privacy',
   'terms',
+  'licenses',
+  'business',
   'index.html',
   'robots.txt',
   'sitemap.xml',
@@ -117,11 +125,18 @@ export function buildSitemapXml(
     priority: '0.5',
   });
 
-  entries.set('/card/master', {
-    loc: `https://${cleanDomain}/card/master`,
+  entries.set('/licenses', {
+    loc: `https://${cleanDomain}/licenses`,
     lastmod: DEFAULT_SEO_LASTMOD,
-    changefreq: 'weekly',
-    priority: '0.8',
+    changefreq: 'monthly',
+    priority: '0.4',
+  });
+
+  entries.set('/business', {
+    loc: `https://${cleanDomain}/business`,
+    lastmod: DEFAULT_SEO_LASTMOD,
+    changefreq: 'monthly',
+    priority: '0.5',
   });
 
   for (const card of cards) {
@@ -334,10 +349,12 @@ function buildCardSsrHtmlShell(
         </main>
         <footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
           <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
-          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
-            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">앱 소개</a>
             <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+            <a href="/licenses" style="color:var(--app-text-muted);text-decoration:none;">라이선스 · 오픈소스</a>
+            <a href="/business" style="color:var(--app-text-muted);text-decoration:none;">사업자 정보</a>
           </nav>
         </footer>
       </div>`;
@@ -413,22 +430,25 @@ function buildInfoPageJsonLd(route: PublicInfoRoute, cleanBaseDomain: string) {
 }
 
 function buildInfoPageSsrShell(route: PublicInfoRoute): string {
-  const commonHeader = `<header style="min-height:49px;border-bottom:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 24px;box-sizing:border-box;">
-          <a href="/" style="font-size:14px;font-weight:700;color:var(--app-text);text-decoration:none;">eerum</a>
-          <nav aria-label="공개 안내 이동" style="display:flex;align-items:center;gap:14px;font-size:12px;">
-            <a href="/about" style="color:${route === 'about' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'about' ? '600' : '400'};text-decoration:none;">서비스 소개 · 가이드</a>
+  const commonHeader = `<header style="min-height:49px;border-bottom:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 24px;box-sizing:border-box;overflow-x:auto;">
+          <a href="/" style="font-size:14px;font-weight:700;color:var(--app-text);text-decoration:none;white-space:nowrap;">eerum</a>
+          <nav aria-label="공개 안내 이동" style="display:flex;align-items:center;gap:14px;font-size:12px;white-space:nowrap;">
+            <a href="/about" style="color:${route === 'about' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'about' ? '600' : '400'};text-decoration:none;">서비스 소개</a>
             <a href="/privacy" style="color:${route === 'privacy' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'privacy' ? '600' : '400'};text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:${route === 'terms' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'terms' ? '600' : '400'};text-decoration:none;">이용약관</a>
+            <a href="/licenses" style="color:${route === 'licenses' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'licenses' ? '600' : '400'};text-decoration:none;">라이선스 · 오픈소스</a>
+            <a href="/business" style="color:${route === 'business' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'business' ? '600' : '400'};text-decoration:none;">사업자 정보</a>
           </nav>
         </header>`;
 
   const commonFooter = `<footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
           <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
-          <nav aria-label="약관 및 샘플" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
-            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">앱 소개</a>
             <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
-            <a href="/card/master" style="color:var(--app-text-muted);text-decoration:none;">샘플 명함</a>
+            <a href="/licenses" style="color:var(--app-text-muted);text-decoration:none;">라이선스 · 오픈소스</a>
+            <a href="/business" style="color:var(--app-text-muted);text-decoration:none;">사업자 정보</a>
           </nav>
         </footer>`;
 
@@ -477,7 +497,7 @@ function buildInfoPageSsrShell(route: PublicInfoRoute): string {
               </section>`
             ).join('')}
           </article>`;
-  } else {
+  } else if (route === 'terms') {
     mainBody = `<article style="width:100%;max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
             <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 6px;">최종 개정일: 2026년 10월 1일</p>
             <h1 style="font-size:26px;font-weight:600;color:var(--app-text);margin:0 0 18px;">서비스 이용약관</h1>
@@ -487,15 +507,42 @@ function buildInfoPageSsrShell(route: PublicInfoRoute): string {
                 ${sec.paragraphs.map((p) => `<p style="font-size:13px;color:var(--app-text-muted);margin:0 0 6px;">${escapeHtml(p)}</p>`).join('')}
               </section>`
             ).join('')}
-            <section style="margin-top:24px;padding-top:18px;border-top:1px solid var(--app-border);">
-              <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 10px;">운영 주체 및 사업자 정보</h2>
-              <dl style="margin:0;font-size:13px;color:var(--app-text-muted);line-height:1.8;">
-                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">운영사: </dt><dd style="display:inline;margin:0;">한국센터글로벌네트워크 지식관리실</dd></div>
-                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">사업자등록번호: </dt><dd style="display:inline;margin:0;">141-82-83410</dd></div>
-                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">통신판매업신고번호: </dt><dd style="display:inline;margin:0;">제2025-부천원미-1090호</dd></div>
-                <div><dt style="display:inline;font-weight:600;color:var(--app-text);">문의: </dt><dd style="display:inline;margin:0;"><a href="mailto:${escapeHtml(BUSINESS_CONTACT_EMAIL)}" style="color:var(--app-text);">${escapeHtml(BUSINESS_CONTACT_EMAIL)}</a></dd></div>
-              </dl>
+            <p style="margin-top:24px;padding-top:18px;border-top:1px solid var(--app-border);font-size:13px;color:var(--app-text-muted);">
+              운영 주체 및 전자상거래법상 고지 사항은 <a href="/business" style="color:var(--app-text);font-weight:500;">사업자 정보</a> 페이지에서 확인하실 수 있습니다.
+            </p>
+          </article>`;
+  } else if (route === 'licenses') {
+    mainBody = `<article style="width:100%;max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
+            <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 6px;font-family:monospace;">${escapeHtml(LICENSE_COPYRIGHT_LINE)}</p>
+            <h1 style="font-size:26px;font-weight:600;color:var(--app-text);margin:0 0 10px;">라이선스 · 오픈소스 고지</h1>
+            <p style="font-size:13px;color:var(--app-text-muted);margin:0 0 22px;">${escapeHtml(LICENSE_INTRO_KO)}</p>
+            <section style="margin-bottom:22px;">
+              <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 8px;">허용 범위</h2>
+              <ul style="padding-left:18px;margin:0 0 14px;font-size:13px;color:var(--app-text-muted);">
+                ${LICENSE_PERMITTED_KO.map((item) => `<li style="margin-bottom:6px;"><strong style="color:var(--app-text);">${escapeHtml(item.lead)}:</strong> ${escapeHtml(item.detail)}</li>`).join('')}
+              </ul>
+              <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 8px;">비허용 범위</h2>
+              <ul style="padding-left:18px;margin:0 0 14px;font-size:13px;color:var(--app-text-muted);">
+                ${LICENSE_PROHIBITED_KO.map((item) => `<li style="margin-bottom:6px;"><strong style="color:var(--app-text);">${escapeHtml(item.lead)}:</strong> ${escapeHtml(item.detail)}</li>`).join('')}
+              </ul>
+              <p style="font-size:12px;color:var(--app-text-muted);margin:0;">${escapeHtml(LICENSE_WARRANTY_KO)}</p>
             </section>
+            <section style="padding-top:18px;border-top:1px solid var(--app-border);">
+              <h2 style="font-size:16px;font-weight:600;color:var(--app-text);margin:0 0 10px;">타사 오픈소스 컴포넌트 라이선스 고지</h2>
+              ${OPEN_SOURCE_LICENSES.map((pkg) => `<div style="margin-bottom:12px;font-size:12px;color:var(--app-text-muted);">
+                <div><strong style="color:var(--app-text);">${escapeHtml(pkg.name)}</strong> · ${escapeHtml(pkg.license)}</div>
+                <div>${escapeHtml(pkg.copyright)}</div>
+                <div>${escapeHtml(pkg.description)}</div>
+              </div>`).join('')}
+            </section>
+          </article>`;
+  } else {
+    mainBody = `<article style="width:100%;max-width:720px;margin:0 auto;text-align:left;line-height:1.7;">
+            <p style="font-size:12px;color:var(--app-text-muted);margin:0 0 6px;">운영 주체 및 전자상거래법상 사업자 고지 사항</p>
+            <h1 style="font-size:26px;font-weight:600;color:var(--app-text);margin:0 0 18px;">사업자 정보</h1>
+            <dl style="margin:0;font-size:13px;color:var(--app-text-muted);line-height:1.9;">
+              ${BUSINESS_INFO_ROWS.map((row) => `<div><dt style="display:inline;font-weight:600;color:var(--app-text);">${escapeHtml(row.labelKo)}: </dt><dd style="display:inline;margin:0;">${row.href ? `<a href="${escapeHtml(row.href)}" style="color:var(--app-text);">${escapeHtml(row.valueKo)}</a>` : escapeHtml(row.valueKo)}</dd></div>`).join('')}
+            </dl>
           </article>`;
   }
 
@@ -524,10 +571,12 @@ function buildNotFoundSsrShell(): string {
         </main>
         <footer style="min-height:49px;border-top:1px solid var(--app-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 24px;box-sizing:border-box;">
           <a href="/" style="font-size:11px;color:var(--app-text-muted);text-decoration:none;letter-spacing:0.08em;">eerum · Net to Dot Movement</a>
-          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;gap:12px;font-size:11px;color:var(--app-text-muted);">
-            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">소개</a>
+          <nav aria-label="안내 및 약관" style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--app-text-muted);">
+            <a href="/about" style="color:var(--app-text-muted);text-decoration:none;">앱 소개</a>
             <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
+            <a href="/licenses" style="color:var(--app-text-muted);text-decoration:none;">라이선스 · 오픈소스</a>
+            <a href="/business" style="color:var(--app-text-muted);text-decoration:none;">사업자 정보</a>
           </nav>
         </footer>
       </div>`;

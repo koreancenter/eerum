@@ -1,9 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { StoredCard } from '../types/card';
 import type { PinModalMode } from '../components/PinLockModal';
-import type { LegalDocType } from '../components/LegalModal';
 import type { BackupModalTab } from '../components/VaultBackupModal';
-import type { AboutTab } from '../components/AboutModal';
 
 export interface ModalManager {
   // Modal visibility flags
@@ -26,15 +24,11 @@ export interface ModalManager {
   pinModalMode: PinModalMode;
   isBiometricsOpen: boolean;
   isLazyPinOpen: boolean;
-  isLegalOpen: boolean;
-  legalDocType: LegalDocType;
   isResetOpen: boolean;
   isFromShare: boolean;
   isImportContactsOpen: boolean;
   isBackupOpen: boolean;
   backupInitialTab: BackupModalTab;
-  isAboutOpen: boolean;
-  aboutInitialTab: AboutTab;
   isCreateAccountOpen: boolean;
 
   // Settings dropdown ref
@@ -73,14 +67,10 @@ export interface ModalManager {
   closeBiometrics: () => void;
   openLazyPin: () => void;
   closeLazyPin: () => void;
-  openLegal: (docType?: LegalDocType) => void;
-  closeLegal: () => void;
   openReset: () => void;
   closeReset: () => void;
   openBackup: (tab?: BackupModalTab) => void;
   closeBackup: () => void;
-  openAbout: (tab?: AboutTab) => void;
-  closeAbout: () => void;
   openCreateAccount: () => void;
   closeCreateAccount: () => void;
   closeAll: () => void;
@@ -111,15 +101,11 @@ export function useModalState(): ModalManager {
   const [pinModalMode, setPinModalMode] = useState<PinModalMode>('setup');
   const [isBiometricsOpen, setIsBiometricsOpen] = useState(false);
   const [isLazyPinOpen, setIsLazyPinOpen] = useState(false);
-  const [isLegalOpen, setIsLegalOpen] = useState(false);
-  const [legalDocType, setLegalDocType] = useState<LegalDocType>('privacy');
   const [isResetOpen, setIsResetOpen] = useState(false);
   const [isFromShare, setIsFromShare] = useState(false);
   const [isImportContactsOpen, setIsImportContactsOpen] = useState(false);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
   const [backupInitialTab, setBackupInitialTab] = useState<BackupModalTab>('export');
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
-  const [aboutInitialTab, setAboutInitialTab] = useState<AboutTab>('philosophy');
   const [isCreateAccountOpen, setIsCreateAccountOpen] = useState(false);
 
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
@@ -288,12 +274,6 @@ export function useModalState(): ModalManager {
   const openLazyPin = useCallback(() => setIsLazyPinOpen(true), []);
   const closeLazyPin = useCallback(() => setIsLazyPinOpen(false), []);
 
-  const openLegal = useCallback((docType: LegalDocType = 'privacy') => {
-    setLegalDocType(docType);
-    setIsLegalOpen(true);
-  }, []);
-  const closeLegal = useCallback(() => setIsLegalOpen(false), []);
-
   const openReset = useCallback(() => setIsResetOpen(true), []);
   const closeReset = useCallback(() => setIsResetOpen(false), []);
 
@@ -302,12 +282,6 @@ export function useModalState(): ModalManager {
     setIsBackupOpen(true);
   }, []);
   const closeBackup = useCallback(() => setIsBackupOpen(false), []);
-
-  const openAbout = useCallback((tab: AboutTab = 'philosophy') => {
-    setAboutInitialTab(tab);
-    setIsAboutOpen(true);
-  }, []);
-  const closeAbout = useCallback(() => setIsAboutOpen(false), []);
 
   const openCreateAccount = useCallback(() => setIsCreateAccountOpen(true), []);
   const closeCreateAccount = useCallback(() => setIsCreateAccountOpen(false), []);
@@ -332,10 +306,8 @@ export function useModalState(): ModalManager {
     setIsPinConfigOpen(false);
     setIsBiometricsOpen(false);
     setIsLazyPinOpen(false);
-    setIsLegalOpen(false);
     setIsResetOpen(false);
     setIsBackupOpen(false);
-    setIsAboutOpen(false);
     setIsCreateAccountOpen(false);
     setEditingCard(null);
     setIsCreatingCard(false);
@@ -362,14 +334,10 @@ export function useModalState(): ModalManager {
     pinModalMode,
     isBiometricsOpen,
     isLazyPinOpen,
-    isLegalOpen,
-    legalDocType,
     isResetOpen,
     isFromShare,
     isBackupOpen,
     backupInitialTab,
-    isAboutOpen,
-    aboutInitialTab,
     isCreateAccountOpen,
     settingsMenuRef,
     openShare,
@@ -404,14 +372,10 @@ export function useModalState(): ModalManager {
     closeBiometrics,
     openLazyPin,
     closeLazyPin,
-    openLegal,
-    closeLegal,
     openReset,
     closeReset,
     openBackup,
     closeBackup,
-    openAbout,
-    closeAbout,
     openCreateAccount,
     closeCreateAccount,
     closeAll,

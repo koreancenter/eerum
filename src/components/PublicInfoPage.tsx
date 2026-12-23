@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  ArrowUpRight,
   Check,
   ChevronDown,
   Copy,
   ExternalLink,
+  Eye,
   Globe,
   Mail,
 } from 'lucide-react';
@@ -13,13 +13,23 @@ import { useLocale } from '../hooks/useLocale';
 import {
   ABOUT_FAQS_EN,
   ABOUT_FAQS_KO,
-  BUSINESS_CONTACT_EMAIL,
+  BUSINESS_INFO_ROWS,
   CONTACT_EMAIL,
   CORE_FEATURES_EN,
   CORE_FEATURES_KO,
   DEVELOPED_APPS,
+  LICENSE_COPYRIGHT_LINE,
+  LICENSE_INTRO_EN,
+  LICENSE_INTRO_KO,
+  LICENSE_PERMITTED_EN,
+  LICENSE_PERMITTED_KO,
+  LICENSE_PROHIBITED_EN,
+  LICENSE_PROHIBITED_KO,
+  LICENSE_WARRANTY_EN,
+  LICENSE_WARRANTY_KO,
   NET_TO_DOT_ABSTRACT_URL,
   NET_TO_DOT_HOME_URL,
+  OPEN_SOURCE_LICENSES,
   PRIVACY_SECTIONS_EN,
   PRIVACY_SECTIONS_KO,
   RELATED_NETWORK_SITES,
@@ -32,6 +42,7 @@ export interface PublicInfoPageProps {
   doc: PublicInfoRoute;
   onNavigate: (path: string) => void;
   onStartApp: () => void;
+  onExploreSample: () => void;
   onShowToast?: (msg: string) => void;
 }
 
@@ -39,9 +50,10 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
   doc,
   onNavigate,
   onStartApp,
+  onExploreSample,
   onShowToast,
 }) => {
-  const { isEn } = useLocale();
+  const { isEn, t } = useLocale();
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
@@ -74,17 +86,27 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
     {
       route: 'about',
       href: '/about',
-      label: isEn ? 'About & Guide' : '서비스 소개 · 가이드',
+      label: isEn ? 'About & Guide' : '서비스 소개',
     },
     {
       route: 'privacy',
       href: '/privacy',
-      label: isEn ? 'Privacy Policy' : '개인정보처리방침',
+      label: isEn ? 'Privacy' : '개인정보처리방침',
     },
     {
       route: 'terms',
       href: '/terms',
-      label: isEn ? 'Terms & Operator' : '이용약관 · 사업자 정보',
+      label: isEn ? 'Terms' : '이용약관',
+    },
+    {
+      route: 'licenses',
+      href: '/licenses',
+      label: isEn ? 'Licenses' : '라이선스 · 오픈소스',
+    },
+    {
+      route: 'business',
+      href: '/business',
+      label: isEn ? 'Business Info' : '사업자 정보',
     },
   ];
 
@@ -92,6 +114,8 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
   const faqs = isEn ? ABOUT_FAQS_EN : ABOUT_FAQS_KO;
   const privacySections = isEn ? PRIVACY_SECTIONS_EN : PRIVACY_SECTIONS_KO;
   const termsSections = isEn ? TERMS_SECTIONS_EN : TERMS_SECTIONS_KO;
+  const permittedRules = isEn ? LICENSE_PERMITTED_EN : LICENSE_PERMITTED_KO;
+  const prohibitedRules = isEn ? LICENSE_PROHIBITED_EN : LICENSE_PROHIBITED_KO;
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-10 text-left animate-in fade-in duration-200">
@@ -157,14 +181,14 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
               >
                 {isEn ? 'Create Your Card Now' : '지금 내 명함 만들기'}
               </button>
-              <a
-                href="/card/master"
-                onClick={(e) => handleLinkClick(e, '/card/master')}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              <button
+                type="button"
+                onClick={onExploreSample}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text)] text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               >
-                <span>{isEn ? 'View Sample Card' : '대표 샘플 명함 보기'}</span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
-              </a>
+                <Eye className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                <span>{t.welcome.exploreSample}</span>
+              </button>
             </div>
           </header>
 
@@ -221,6 +245,9 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
               {isEn
                 ? 'A business card is the most personal first impression we hand to someone. We wanted those connections free from central databases and subscription walls.'
                 : '명함은 누군가에게 나를 건네는 가장 사적인 첫인상입니다. 그 기록이 중앙 서버의 데이터베이스에 쌓이거나 구독료에 묶이지 않기를 바랐습니다. 기기 안의 작은 점(Dot)으로 온전히 작동하며, 당신의 연결이 오직 당신의 통제 아래 머물도록 설계했습니다.'}
+            </p>
+            <p className="text-xs font-mono tracking-wide text-[var(--app-text-muted)]">
+              somedot — A dot somewhere on Earth
             </p>
             <div className="pt-1">
               <a
@@ -462,56 +489,175 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
             ))}
           </div>
 
-          <section aria-labelledby="public-business-info" className="pt-6 border-t border-[var(--app-border)] space-y-4">
-            <h2
-              id="public-business-info"
-              className="text-base sm:text-lg font-semibold text-[var(--app-text)] tracking-tight"
+          <div className="pt-6 border-t border-[var(--app-border)] text-xs sm:text-sm text-[var(--app-text-muted)]">
+            <span>
+              {isEn
+                ? 'Operator and statutory disclosure details are available on the '
+                : '운영 주체 및 전자상거래법상 고지 사항은 '}
+            </span>
+            <a
+              href="/business"
+              onClick={(e) => handleLinkClick(e, '/business')}
+              className="text-[var(--app-text)] font-medium underline underline-offset-4 decoration-[var(--app-border)] hover:decoration-[var(--app-text)] transition-colors"
             >
-              {isEn ? 'Operator & Business Information' : '운영 주체 및 사업자 정보'}
+              {isEn ? 'Business Information' : '사업자 정보'}
+            </a>
+            <span>{isEn ? ' page.' : ' 페이지에서 확인하실 수 있습니다.'}</span>
+          </div>
+        </article>
+      )}
+
+      {doc === 'licenses' && (
+        <article className="pt-8 sm:pt-10 space-y-10 max-w-3xl">
+          <header className="space-y-2">
+            <p className="text-xs font-mono text-[var(--app-text-muted)]">
+              {LICENSE_COPYRIGHT_LINE}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--app-text)]">
+              {isEn ? 'License & Open Source Notices' : '라이선스 · 오픈소스 고지'}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--app-text-muted)] leading-relaxed break-keep pt-1">
+              {isEn ? LICENSE_INTRO_EN : LICENSE_INTRO_KO}
+            </p>
+          </header>
+
+          <section aria-labelledby="public-license-terms" className="space-y-4">
+            <h2
+              id="public-license-terms"
+              className="text-sm sm:text-base font-semibold text-[var(--app-text)]"
+            >
+              {isEn ? 'EERUM Software License' : '이룸(EERUM) 소프트웨어 라이선스'}
             </h2>
 
-            <dl className="divide-y divide-[var(--app-border)] rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] overflow-hidden">
-              <div className="px-4 py-3.5 sm:grid sm:grid-cols-[180px_1fr] sm:gap-4 items-baseline space-y-1 sm:space-y-0">
-                <dt className="text-xs font-medium text-[var(--app-text-muted)]">
-                  {isEn ? 'Entity' : '운영사'}
-                </dt>
-                <dd className="text-xs sm:text-sm font-semibold text-[var(--app-text)]">
-                  {isEn
-                    ? 'Korea Center Global Network · Knowledge Management Office'
-                    : '한국센터글로벌네트워크 지식관리실'}
-                </dd>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] space-y-2">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--app-text)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                  <span>{isEn ? 'Permitted Use' : '허용 범위'}</span>
+                </div>
+                <ul className="text-xs text-[var(--app-text-muted)] space-y-1.5 list-disc list-inside leading-relaxed break-keep">
+                  {permittedRules.map((rule) => (
+                    <li key={rule.lead}>
+                      <strong className="text-[var(--app-text)]">{rule.lead}:</strong> {rule.detail}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="px-4 py-3.5 sm:grid sm:grid-cols-[180px_1fr] sm:gap-4 items-baseline space-y-1 sm:space-y-0">
-                <dt className="text-xs font-medium text-[var(--app-text-muted)]">
-                  {isEn ? 'Business Registration No.' : '사업자등록번호'}
-                </dt>
-                <dd className="text-xs sm:text-sm font-mono tabular-nums text-[var(--app-text)]">
-                  141-82-83410
-                </dd>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[var(--app-surface)] border border-rose-500/25 space-y-2">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--app-text)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
+                  <span>{isEn ? 'Prohibited Use' : '비허용 범위'}</span>
+                </div>
+                <ul className="text-xs text-[var(--app-text-muted)] space-y-1.5 list-disc list-inside leading-relaxed break-keep">
+                  {prohibitedRules.map((rule) => (
+                    <li key={rule.lead}>
+                      <strong className="text-[var(--app-text)]">{rule.lead}:</strong> {rule.detail}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div className="px-4 py-3.5 sm:grid sm:grid-cols-[180px_1fr] sm:gap-4 items-baseline space-y-1 sm:space-y-0">
-                <dt className="text-xs font-medium text-[var(--app-text-muted)]">
-                  {isEn ? 'E-Commerce Registration No.' : '통신판매업신고번호'}
-                </dt>
-                <dd className="text-xs sm:text-sm font-mono tabular-nums text-[var(--app-text)]">
-                  제2025-부천원미-1090호
-                </dd>
-              </div>
-              <div className="px-4 py-3.5 sm:grid sm:grid-cols-[180px_1fr] sm:gap-4 items-baseline space-y-1 sm:space-y-0">
-                <dt className="text-xs font-medium text-[var(--app-text-muted)]">
-                  {isEn ? 'Contact Email' : '문의'}
-                </dt>
-                <dd className="text-xs sm:text-sm font-mono">
-                  <a
-                    href={`mailto:${BUSINESS_CONTACT_EMAIL}`}
-                    className="text-[var(--app-text)] underline underline-offset-4 decoration-[var(--app-border)] hover:decoration-[var(--app-text)]"
-                  >
-                    {BUSINESS_CONTACT_EMAIL}
-                  </a>
-                </dd>
-              </div>
-            </dl>
+            </div>
+
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[11px] sm:text-xs text-[var(--app-text-muted)] font-mono leading-relaxed break-keep">
+              {isEn ? LICENSE_WARRANTY_EN : LICENSE_WARRANTY_KO}
+            </div>
           </section>
+
+          <section aria-labelledby="public-oss-notices" className="pt-8 border-t border-[var(--app-border)] space-y-4">
+            <div className="space-y-1">
+              <h2
+                id="public-oss-notices"
+                className="text-sm sm:text-base font-semibold text-[var(--app-text)]"
+              >
+                {isEn ? 'Third-Party Open Source Notices' : '타사 오픈소스 컴포넌트 라이선스 고지'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[var(--app-text-muted)] break-keep">
+                {isEn
+                  ? 'eerum includes the following open-source libraries and complies with their respective license terms.'
+                  : '이룸(eerum)은 다음 오픈소스 라이브러리를 포함하고 있으며, 각 저작권자의 라이선스 조항을 준수합니다.'}
+              </p>
+            </div>
+
+            <div className="divide-y divide-[var(--app-border)] rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] overflow-hidden">
+              {OPEN_SOURCE_LICENSES.map((pkg) => (
+                <div key={pkg.name} className="px-4 sm:px-5 py-4 space-y-1">
+                  <div className="flex items-center justify-between gap-3">
+                    {pkg.url ? (
+                      <a
+                        href={pkg.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[var(--app-text)] text-xs sm:text-sm inline-flex items-center gap-1 hover:underline underline-offset-4"
+                      >
+                        <span>{pkg.name}</span>
+                        <ExternalLink className="w-3 h-3 text-[var(--app-text-muted)] shrink-0" />
+                      </a>
+                    ) : (
+                      <span className="font-semibold text-[var(--app-text)] text-xs sm:text-sm">
+                        {pkg.name}
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded bg-[var(--app-surface-subtle)] border border-[var(--app-border)] text-[var(--app-text-muted)] font-mono text-[10px] font-medium shrink-0">
+                      {pkg.license}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--app-text-muted)] font-mono">
+                    {pkg.copyright}
+                  </p>
+                  <p className="text-xs text-[var(--app-text-muted)] leading-relaxed">
+                    {pkg.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </article>
+      )}
+
+      {doc === 'business' && (
+        <article className="pt-8 sm:pt-10 space-y-8 max-w-3xl">
+          <header className="space-y-2">
+            <p className="text-xs text-[var(--app-text-muted)]">
+              {isEn
+                ? 'Statutory Operator & E-Commerce Disclosure'
+                : '운영 주체 및 전자상거래법상 사업자 고지 사항'}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--app-text)]">
+              {isEn ? 'Business Information' : '사업자 정보'}
+            </h1>
+          </header>
+
+          <dl className="divide-y divide-[var(--app-border)] rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] overflow-hidden">
+            {BUSINESS_INFO_ROWS.map((row) => (
+              <div
+                key={row.key}
+                className="px-4 sm:px-5 py-4 sm:grid sm:grid-cols-[200px_1fr] sm:gap-4 items-baseline space-y-1 sm:space-y-0"
+              >
+                <dt className="text-xs font-medium text-[var(--app-text-muted)]">
+                  {isEn ? row.labelEn : row.labelKo}
+                </dt>
+                <dd
+                  className={`text-xs sm:text-sm ${row.mono ? 'font-mono' : 'font-semibold'} ${
+                    row.tabular ? 'tabular-nums' : ''
+                  } text-[var(--app-text)]`}
+                >
+                  {row.href ? (
+                    <a
+                      href={row.href}
+                      className="text-[var(--app-text)] underline underline-offset-4 decoration-[var(--app-border)] hover:decoration-[var(--app-text)] transition-colors"
+                    >
+                      {isEn ? row.valueEn : row.valueKo}
+                    </a>
+                  ) : isEn ? (
+                    row.valueEn
+                  ) : (
+                    row.valueKo
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </article>
       )}
     </div>

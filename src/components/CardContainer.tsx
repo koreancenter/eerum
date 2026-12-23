@@ -524,7 +524,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
                 borderColor: themeHarmony.badgeBorder,
                 color: themeHarmony.badgeText,
               }}
-              className="absolute top-3 right-3 z-30 opacity-65 sm:opacity-50 group-hover:opacity-100 transition-[opacity,background-color,border-color,color] duration-200 p-2 sm:p-1.5 rounded-full backdrop-blur-md border cursor-pointer hover:scale-105 active:scale-95"
+              className="absolute top-2.5 right-2.5 z-30 min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] inline-flex items-center justify-center opacity-80 sm:opacity-60 group-hover:opacity-100 transition-[opacity,background-color,border-color,color] duration-200 motion-reduce:transition-none rounded-full backdrop-blur-md border cursor-pointer hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={isEn ? 'Flip card (click)' : '앞·뒷면 뒤집기 (클릭)'}
               aria-label={isEn ? 'Flip card' : '앞·뒷면 뒤집기'}
             >
@@ -542,7 +542,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               WebkitTransformStyle: 'preserve-3d',
               boxShadow: `0 0 0 1px ${themeHarmony.ringColor}`,
             }}
-            className="w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300"
+            className="w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300 motion-reduce:transition-none"
           >
             <BusinessCardFront
               data={data}
@@ -566,7 +566,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               WebkitTransformStyle: 'preserve-3d',
               boxShadow: `0 0 0 1px ${themeHarmony.ringColor}`,
             }}
-            className="absolute inset-0 w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300"
+            className="absolute inset-0 w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300 motion-reduce:transition-none"
           >
             <BusinessCardBack
               data={data}

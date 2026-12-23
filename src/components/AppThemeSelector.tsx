@@ -91,7 +91,7 @@ export const AppThemeSelector: React.FC<AppThemeSelectorProps> = ({ onThemeChang
         aria-expanded={isOpen}
         aria-haspopup="menu"
         aria-label={isEn ? `App theme: ${activeTheme.labelEn}` : `앱 화면 테마: ${activeTheme.labelKr} (${activeTheme.labelEn})`}
-        className="group relative p-2 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border border-[var(--app-border)] inline-flex items-center justify-center cursor-pointer active:scale-95 shrink-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+        className="group relative min-w-[38px] min-h-[38px] sm:min-w-[36px] sm:min-h-[36px] rounded-xl bg-transparent hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] inline-flex items-center justify-center cursor-pointer active:scale-95 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
       >
         <DuotoneSwatch accent={activeTheme.accent} highlight={activeTheme.highlight} size="sm" />
         {!isOpen && (

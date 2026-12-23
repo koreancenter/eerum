@@ -476,6 +476,29 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
     }
   }, [card, editingCard, initialData, isOpen, isMyCardMode, isCreating]);
 
+  const handleSaveRef = React.useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (isMobilePreviewOpen) {
+          setIsMobilePreviewOpen(false);
+        } else {
+          onClose();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveRef.current();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isMobilePreviewOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleFormFieldChange = (field: keyof CardData, value: string) => {
@@ -728,9 +751,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
     onClose();
   };
 
+  handleSaveRef.current = handleSave;
+
+  const handleHtmlEditorFaceChange = (face: 'front' | 'back') => {
+    setHtmlEditorActiveFace(face);
+    setPreviewFace(face);
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[var(--app-overlay)] backdrop-blur-xl animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-[var(--app-overlay)] backdrop-blur-xl animate-in fade-in duration-200"
       onClick={onClose}
     >
       <style>{`
@@ -742,13 +772,15 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
       `}</style>
 
       <div
-        className="CardEditorModal relative w-full max-w-6xl h-[90vh] max-h-[880px] flex flex-col rounded-2xl bg-[var(--app-surface)] border border-[var(--editor-control-border)] text-[var(--editor-text)] shadow-[var(--app-shadow)] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        className="CardEditorModal relative w-full max-w-6xl h-[100dvh] sm:h-[90dvh] sm:max-h-[880px] flex flex-col rounded-none sm:rounded-2xl bg-[var(--app-surface)] border-0 sm:border border-[var(--editor-control-border)] text-[var(--editor-text)] shadow-[var(--app-shadow)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header & Typographic Mode Tab Strip */}
-        <header className="px-4 sm:px-9 pt-3.5 sm:pt-6 border-b border-[var(--editor-divider)] bg-[var(--app-surface)] shrink-0">
-          <div className="flex items-center justify-between gap-3 pb-3 sm:pb-5">
-            <h3 className="text-[15px] sm:text-[17px] font-semibold text-[var(--editor-text)] tracking-tight">
+        <header className="px-4 sm:px-9 pt-[calc(0.875rem+env(safe-area-inset-top,0px))] sm:pt-6 border-b border-[var(--editor-divider)] bg-[var(--app-surface)] shrink-0">
+          <div className="flex items-center justify-between gap-3 pb-3 sm:pb-4">
+            <h3 className="text-[15px] sm:text-[17px] font-semibold text-[var(--editor-text)] tracking-tight truncate">
               {isCreating
                 ? isMyCardMode
                   ? isEn ? 'Create My Card' : '새 내 명함 만들기'
@@ -762,7 +794,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
               <button
                 type="button"
                 onClick={handleResetSample}
-                className="p-1.5 sm:p-2 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50"
+                className="min-w-[40px] min-h-[40px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors"
                 title={isEn ? 'Reset' : '초기화'}
                 aria-label={isEn ? 'Reset' : '초기화'}
               >
@@ -771,7 +803,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 sm:p-2 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50"
+                className="min-w-[40px] min-h-[40px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors"
                 title={t.common.close}
                 aria-label={t.common.close}
               >
@@ -781,7 +813,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
           </div>
 
           {/* Minimal Border-Bottom Typographic Mode Switcher */}
-          <nav className="flex items-center gap-4 sm:gap-7 overflow-x-auto no-scrollbar" aria-label={isEn ? 'Creation mode' : '생성 방식'}>
+          <nav className="flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar" aria-label={isEn ? 'Creation mode' : '생성 방식'}>
             {CREATION_MODES.map((mode) => {
               const isActive =
                 creationMode === mode.id ||
@@ -792,7 +824,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                   type="button"
                   onClick={() => setCreationMode(mode.id)}
                   title={isEn ? mode.tooltipEn : mode.tooltip}
-                  className={`relative pb-2 sm:pb-3.5 text-xs sm:text-[13px] tracking-wide whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none ${
+                  className={`relative min-h-[40px] inline-flex items-center pb-1 text-xs sm:text-[13px] tracking-wide whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none transition-colors ${
                     isActive
                       ? 'text-[var(--editor-text)] font-semibold'
                       : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
@@ -810,8 +842,28 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
 
         {/* Main Split Workspace */}
         <div className="flex-1 grid grid-cols-12 overflow-y-auto lg:overflow-hidden editor-scrollbar min-h-0">
+          {/* Mobile Compact Inline Live Preview Strip */}
+          <EditorPreviewPanel
+            inlineCompact={true}
+            creationMode={creationMode}
+            layoutType={layoutType}
+            theme={theme}
+            features={features}
+            formData={formData}
+            effectiveUrl={effectiveUrl}
+            effectiveDisplayUrl={effectiveDisplayUrl}
+            frontImageUrl={frontImageUrl}
+            backImageUrl={backImageUrl}
+            htmlFront={htmlFront}
+            htmlBack={htmlBack}
+            previewFace={previewFace}
+            onFlipPreviewFace={() => setPreviewFace(prev => (prev === 'front' ? 'back' : 'front'))}
+            onSetPreviewFace={setPreviewFace}
+            onExpandPreview={() => setIsMobilePreviewOpen(true)}
+          />
+
           {/* Left Inspector Panel */}
-          <div className="order-2 lg:order-1 col-span-12 lg:col-span-5 h-auto lg:h-full lg:overflow-y-auto px-4 py-4 sm:px-9 sm:py-8 editor-scrollbar">
+          <div className="order-2 lg:order-1 col-span-12 lg:col-span-5 h-auto lg:h-full lg:overflow-y-auto px-4 py-5 sm:px-9 sm:py-8 editor-scrollbar">
             {creationMode === 'template' && (
               <TemplateModeEditor
                 theme={theme}
@@ -873,14 +925,14 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                 cardData={formData}
                 onChangeCardData={handleFormFieldChange}
                 activeFace={htmlEditorActiveFace}
-                onChangeActiveFace={setHtmlEditorActiveFace}
+                onChangeActiveFace={handleHtmlEditorFaceChange}
                 category={category}
                 onChangeCategory={setCategory}
               />
             )}
           </div>
 
-          {/* Right Live Gallery Stage */}
+          {/* Right Live Gallery Stage (Desktop lg+) */}
           <EditorPreviewPanel
             creationMode={creationMode}
             layoutType={layoutType}
@@ -895,11 +947,12 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
             htmlBack={htmlBack}
             previewFace={previewFace}
             onFlipPreviewFace={() => setPreviewFace(prev => (prev === 'front' ? 'back' : 'front'))}
+            onSetPreviewFace={setPreviewFace}
           />
         </div>
 
         {/* Restrained Footer */}
-        <footer className="px-4 sm:px-9 py-2.5 sm:py-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-[var(--editor-divider)] bg-[var(--app-surface)] flex items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+        <footer className="px-4 sm:px-9 py-3 sm:py-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-[var(--editor-divider)] bg-[var(--app-surface)] flex items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div>
             {!isCreating && onDelete && activeCard.id && (
               <button
@@ -908,12 +961,12 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                   onClose();
                   onDelete(activeCard.id);
                 }}
-                className="px-3 py-2 rounded-lg border border-rose-500/35 bg-rose-500/[0.06] text-rose-600 dark:text-rose-300 hover:bg-rose-500/15 hover:border-rose-500/60 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] min-w-[44px] sm:min-w-0 px-3 rounded-lg border border-rose-500/35 bg-rose-500/[0.06] text-rose-600 dark:text-rose-300 hover:bg-rose-500/15 hover:border-rose-500/60 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 title={isEn ? 'Delete this card' : '이 명함 삭제'}
                 aria-label={isEn ? 'Delete this card' : '이 명함 삭제'}
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>{t.common.delete}</span>
+                <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{t.common.delete}</span>
               </button>
             )}
           </div>
@@ -921,16 +974,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={() => setIsMobilePreviewOpen(true)}
-              className="lg:hidden px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] text-[var(--editor-text)] text-xs sm:text-[13px] font-medium inline-flex items-center justify-center transition-colors cursor-pointer active:scale-95"
-            >
-              {isEn ? 'Preview' : '미리보기'}
-            </button>
-
-            <button
-              type="button"
               onClick={onClose}
-              className="px-4 py-2 sm:px-5 sm:py-2.5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] text-[var(--editor-text)] cursor-pointer text-xs sm:text-[13px] font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50"
+              className="min-h-[44px] sm:min-h-[40px] px-4 sm:px-5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] text-[var(--editor-text)] cursor-pointer text-xs sm:text-[13px] font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors"
             >
               {t.common.cancel}
             </button>
@@ -938,7 +983,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 sm:px-6 sm:py-2.5 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-xs sm:text-[13px] tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-opacity shadow-xs"
+              className="min-h-[44px] sm:min-h-[40px] px-6 sm:px-7 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-xs sm:text-[13px] tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-opacity shadow-xs"
             >
               {isCreating ? (isEn ? 'Create' : '등록') : t.common.save}
             </button>
@@ -956,15 +1001,18 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
           onClick={() => setIsMobilePreviewOpen(false)}
         >
           <div
-            className="CardEditorPreviewDialog relative w-full max-w-sm sm:max-w-md max-h-[92vh] flex flex-col rounded-3xl bg-[var(--app-bg)] border border-[var(--editor-control-border)] text-[var(--editor-text)] shadow-[var(--app-shadow)] overflow-hidden animate-in zoom-in-95 duration-150"
+            className="CardEditorPreviewDialog relative w-full max-w-sm sm:max-w-md max-h-[92dvh] flex flex-col rounded-3xl bg-[var(--app-bg)] border border-[var(--editor-control-border)] text-[var(--editor-text)] shadow-[var(--app-shadow)] overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Minimal Header */}
-            <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-[var(--editor-divider)] flex items-center justify-end shrink-0 bg-[var(--app-surface)]/95 backdrop-blur-md">
+            <div className="px-4 sm:px-5 py-2.5 sm:py-3 border-b border-[var(--editor-divider)] flex items-center justify-between shrink-0 bg-[var(--app-surface)]/95 backdrop-blur-md">
+              <span className="text-xs font-semibold text-[var(--editor-text)]">
+                {isEn ? 'Preview' : '전체 미리보기'}
+              </span>
               <button
                 type="button"
                 onClick={() => setIsMobilePreviewOpen(false)}
-                className="w-8 h-8 rounded-full border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] flex items-center justify-center text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] transition-colors cursor-pointer"
+                className="min-w-[36px] min-h-[36px] rounded-full border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] flex items-center justify-center text-[var(--editor-label)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] transition-colors cursor-pointer"
                 title={t.common.close}
                 aria-label={t.common.close}
               >
@@ -989,15 +1037,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                 htmlBack={htmlBack}
                 previewFace={previewFace}
                 onFlipPreviewFace={() => setPreviewFace((prev) => (prev === 'front' ? 'back' : 'front'))}
+                onSetPreviewFace={setPreviewFace}
               />
             </div>
 
             {/* Footer */}
-            <div className="px-5 sm:px-6 py-3.5 border-t border-[var(--editor-divider)] flex items-center justify-between gap-3 shrink-0 bg-[var(--app-surface)]/95 backdrop-blur-md">
+            <div className="px-4 sm:px-6 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] border-t border-[var(--editor-divider)] flex items-center justify-between gap-3 shrink-0 bg-[var(--app-surface)]/95 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setIsMobilePreviewOpen(false)}
-                className="px-4 py-2.5 rounded-xl border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-xs font-medium text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-4 rounded-xl border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] text-xs font-medium text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <span>{isEn ? '← Continue Editing' : '← 편집 계속하기'}</span>
               </button>
@@ -1007,7 +1056,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                   setIsMobilePreviewOpen(false);
                   handleSave();
                 }}
-                className="px-6 py-2.5 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-xs font-semibold tracking-wide transition-all cursor-pointer shadow-[var(--app-shadow)] active:scale-95"
+                className="min-h-[44px] px-6 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-xs font-semibold tracking-wide transition-all cursor-pointer shadow-[var(--app-shadow)] active:scale-95 whitespace-nowrap"
               >
                 {isCreating ? (isEn ? 'Create Card' : '이 명함으로 등록') : isEn ? 'Save Changes' : '저장하기'}
               </button>
