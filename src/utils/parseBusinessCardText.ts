@@ -17,15 +17,15 @@ export interface ParsedCardFields {
 const EMAIL_REGEX = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const URL_REGEX = /(?:https?:\/\/|www\.)[^\s,;<>()[\]"']+/gi;
 const BARE_DOMAIN_REGEX =
-  /\b(?:[a-z0-9-]+\.)+(?:com|co\.kr|kr|net|org|io|ai|app|dev|biz|info|jp|cn|me|co|so|studio|design|lab)\b(?:\/[^\s,;<>()[\]"']*)?/gi;
+  /\b(?:[a-z0-9-]+\.)+(?:co\.uk|org\.uk|ac\.uk|com\.au|net\.au|org\.au|co\.kr|or\.kr|ne\.kr|go\.kr|ac\.kr|co\.jp|ne\.jp|ac\.jp|co\.id|or\.id|com\.sg|com\.hk|com\.tw|co\.nz|net\.nz|co\.in|com\.br|com\.mx|com|net|org|edu|gov|kr|uk|de|fr|ca|au|jp|cn|sg|id|in|io|ai|app|dev|vc|ly|sh|eu|us|is|to|fm|biz|info|me|co|so|studio|design|lab|labs|tech|xyz|cloud|media|agency|digital|global|works|world|tv|gg|cc|ch|nl|se|no|es|it|br|mx)(?![a-z0-9.-])(?:\/[^\s,;<>()[\]"']*)?/gi;
 
-// Matches Korean mobile (010-XXXX-XXXX), landline (02-, 031-, (02) ...), 15xx/16xx/18xx, and international (+82, +1, etc.) formats
+// Matches international (+82, +1, +44, +33, etc.), North American 10-digit, Korean domestic (010, 02, 031...), and 15xx/16xx/18xx formats
 const PHONE_CANDIDATE_REGEX =
-  /(?:\+\d{1,3}[\s.-]?(?:\(?\d{1,4}\)?[\s.-]?){1,2}\d{3,4}[\s.-]?\d{4})|(?:\(?0(?:1[016789]|2|[3-6][1-5]|70|80|50\d?)\)?[-.\s]?\d{3,4}[-.\s]?\d{4})|(?:\b1[568]\d{2}[-.\s]?\d{4}\b)/g;
+  /(?:\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]\d{1,4}){1,3}[\s.-]\d{2,8}|\+\d{1,3}[\s.-]?\(?\d{1,4}\)?[\s.-]\d{4,10})|(?:\(?[2-9]\d{2}\)?[-.\s][2-9]\d{2}[-.\s]\d{4})|(?:\(?0(?:1[016789]|2|[3-6][1-5]|70|80|50\d?)\)?[-.\s]?\d{3,4}[-.\s]?\d{4})|(?:\b1[568]\d{2}[-.\s]?\d{4}\b)/g;
 
 const FAX_LABEL_REGEX = /\b(?:fax|f)\b|팩스|f\s*[.:]/i;
 const MOBILE_LABEL_REGEX = /\b(?:mobile|cell|mob|m|hp|h\.p|c\.p)\b|휴대전화|휴대폰|모바일|핸드폰/i;
-const TEL_LABEL_REGEX = /\b(?:tel|telephone|phone|office|t|direct|dir|d)\b|전화|대표번호|직통|사무실/i;
+const TEL_LABEL_REGEX = /\b(?:tel|telephone|phone|office|o|t|direct|dir|d)\b|전화|대표번호|직통|사무실/i;
 
 const KOREAN_CORPORATE_MARKERS = [
   '주식회사',
@@ -75,8 +75,42 @@ const KOREAN_CORPORATE_MARKERS = [
   '증권',
 ];
 
+const KOREAN_STRONG_CORPORATE_MARKERS = [
+  '주식회사',
+  '(주)',
+  '㈜',
+  '유한회사',
+  '(유)',
+  '사단법인',
+  '(사)',
+  '재단법인',
+  '(재)',
+  '법무법인',
+  '특허법인',
+  '회계법인',
+  '세무법인',
+  '건축사사무소',
+  '연구소',
+  '대학교',
+  '대학',
+  '병원',
+  '의원',
+  '협회',
+  '재단',
+  '공사',
+  '공단',
+  '은행',
+  '증권',
+];
+
+const ENGLISH_STRONG_CORPORATE_REGEX =
+  /(?:^|[\s,&])(?:inc\.?|corp\.?|corporation|co\.,?\s*ltd\.?|ltd\.?|co\.|llc|llp|plc|gmbh|holdings|foundation|institute|studios?|labs?|ventures|capital|agency|company|associates|university|college|hospital|bank)(?=$|[\s,;:|/·•)])/i;
+
+const ENGLISH_SOFT_CORPORATE_REGEX =
+  /\b(?:group|partners|technologies|technology|solutions|systems|global|korea|office|center|centre|consulting|cloud|networks?|media|digital|software|communications|entertainment|analytics|dynamics|robotics|interactive)\b/i;
+
 const ENGLISH_CORPORATE_REGEX =
-  /\b(?:inc\.?|corp\.?|corporation|co\.,?\s*ltd\.?|ltd\.?|llc|llp|plc|gmbh|group|holdings|foundation|institute|studio|labs?|partners|ventures|capital|agency|company|technologies|technology|solutions|systems|global|korea|office|center|centre|associates|consulting)\b/i;
+  /(?:^|[\s,&])(?:inc\.?|corp\.?|corporation|co\.,?\s*ltd\.?|ltd\.?|co\.|llc|llp|plc|gmbh|group|holdings|foundation|institute|studios?|labs?|partners|ventures|capital|agency|company|technologies|technology|solutions|systems|global|korea|office|center|centre|associates|consulting|university|college|hospital|bank)(?=$|[\s,;:|/·•)])/i;
 
 const KOREAN_TITLES = [
   '대표이사',
@@ -136,7 +170,9 @@ const KOREAN_TITLES = [
 ];
 
 const ENGLISH_TITLES_REGEX =
-  /\b(?:ceo|cto|cfo|coo|cmo|cpo|ciso|cio|founder|co-founder|president|vice\s+president|evp|svp|vp|executive\s+director|managing\s+director|creative\s+director|art\s+director|technical\s+director|director|head\s+of\s+[a-z&\s]+|team\s+lead|tech\s+lead|lead|principal(?:\s+master)?|general\s+manager|senior\s+manager|assistant\s+manager|product\s+manager|project\s+manager|manager|senior\s+engineer|software\s+engineer|engineer|developer|designer|architect|consultant|specialist|analyst|coordinator|professor|researcher|attorney|lawyer|partner)\b/i;
+  /\b(?:ceo|cto|cfo|coo|cmo|cpo|ciso|cio|cso|founder|co-founder|president|vice\s+president|evp|svp|vp|chief\s+[a-z]+(?:\s+officer)?|executive\s+director|managing\s+director|creative\s+director|art\s+director|technical\s+director|director|head\s+of\s+[a-z&\s]+|team\s+lead|tech\s+lead|lead|principal(?:\s+master)?|general\s+manager|senior\s+manager|assistant\s+manager|product\s+manager|project\s+manager|manager|senior\s+engineer|software\s+engineer|systems?\s+engineer|solutions?\s+architect|engineer|developer|designer|architect|consultant|specialist|analyst|coordinator|professor|researcher|scientist|attorney|lawyer|counsel|advisor|editor|writer|producer|strategist|partner)\b/i;
+
+const ENGLISH_CREDENTIALS_REGEX = /^(?:ph\.?d\.?|m\.?d\.?|mba|cfa|cpa|pmp|jd|esq\.?|jr\.?|sr\.?|ii|iii|iv)$/i;
 
 const KOREAN_NON_NAME_WORDS = new Set([
   '서울', '서울특별시', '부산', '부산광역시', '대구', '대구광역시', '인천', '인천광역시',
@@ -155,7 +191,19 @@ const KOREAN_VALID_SURNAMES = new Set(
 );
 
 const ENGLISH_ADDRESS_OR_NOISE_REGEX =
-  /\b(?:seoul|korea|republic|gangnam|seocho|teheran|cheongdam|street|st\.|ave\.|avenue|road|rd\.|blvd|floor|fl\.|suite|ste\.|building|bldg|tower|tel|fax|mobile|email|web|website|http|www|district|gu|dong|ro)\b/i;
+  /\b(?:seoul|korea|republic|gangnam|seocho|teheran|cheongdam|street|st\.?|ave\.?|avenue|road|rd\.?|blvd\.?|boulevard|drive|dr\.?|lane|ln\.?|parkway|pkwy\.?|broadway|floor|fl\.?|suite|ste\.?|building|bldg\.?|tower|tel|fax|mobile|email|web|website|http|www|district|gu|dong|ro|san\s+francisco|los\s+angeles|new\s+york|palo\s+alto|chicago|boston|seattle|austin|usa)\b/i;
+
+const ENGLISH_STREET_ADDRESS_REGEX =
+  /\b\d{1,5}[a-z]?(?:\s+[A-Za-z0-9.'-]+){0,4}\s+(?:street|st\.?|avenue|ave\.?|road|rd\.?|boulevard|blvd\.?|drive|dr\.?|lane|ln\.?|way|court|ct\.?|place|pl\.?|parkway|pkwy\.?|square|sq\.?|plaza|terrace|highway|hwy\.?|broadway)\b/i;
+
+const ENGLISH_ROMANIZED_OR_FLOOR_ADDRESS_REGEX =
+  /(?:\b\d{1,3}(?:f|fl\.?|st|nd|rd|th)?\s*(?:floor|fl\.?|suite|ste\.?|unit|rm\.?|room|bldg\.?|building)?\b,?\s+.*(?:\b(?:teheran-ro|gangnam-gu|seocho-gu|jongno-gu|jung-gu|mapo-gu|seoul|busan|incheon|korea|singapore|tokyo|london|new\s+york|san\s+francisco|los\s+angeles|palo\s+alto|chicago|boston|seattle|austin|usa|uk)\b))/i;
+
+const ENGLISH_CITY_STATE_ZIP_REGEX =
+  /^[A-Za-z][A-Za-z\s.'-]+,\s*(?:[A-Z]{2}\s+\d{5}(?:-\d{4})?(?:,\s*(?:USA|US|U\.S\.A\.?))?|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}(?:,\s*(?:UK|U\.K\.?))?|[A-Za-z\s]+)$/;
+
+const ENGLISH_CITY_STATE_ZIP_STRICT_REGEX =
+  /^[A-Za-z][A-Za-z\s.'-]+,\s*(?:[A-Z]{2}\s+\d{5}(?:-\d{4})?(?:,\s*(?:USA|US|U\.S\.A\.?))?|[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}(?:,\s*(?:UK|U\.K\.?))?|[A-Z]\d[A-Z]\s?\d[A-Z]\d(?:,\s*Canada)?)$/i;
 
 const KOREAN_ADDRESS_REGEX =
   /(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주).{0,24}(?:구|시|군|로|길|동|번지|층|호)|[가-힣]+(?:대로|번길|로)\s*\d+/;
@@ -309,10 +357,30 @@ function stripContactTokensFromLine(line: string): string {
     .replace(URL_REGEX, ' ')
     .replace(BARE_DOMAIN_REGEX, ' ')
     .replace(PHONE_CANDIDATE_REGEX, ' ')
-    .replace(/\b(?:tel|fax|mobile|cell|mob|email|e-mail|web|url|hp|h\.p|t|f|m)\b\s*[.:|/-]?/gi, ' ')
+    .replace(/\b(?:tel|telephone|phone|fax|mobile|cell|mob|email|e-mail|web|url|office|direct|dir|hp|h\.p|c\.p)\b\s*[.:|/-]?/gi, ' ')
+    .replace(/(?:^|[\s|·•/])(?:o|t|f|m|d)\s*[:.](?=\s|\d|\+|\(|$)/gi, ' ')
     .replace(/^(?:전화|팩스|휴대폰|이메일|홈페이지)\s*[.:|/-]?\s*/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function isLikelyEnglishAddressLine(line: string): boolean {
+  if (!line || line.length < 6) return false;
+  if (ENGLISH_STREET_ADDRESS_REGEX.test(line)) return true;
+  if (ENGLISH_CITY_STATE_ZIP_STRICT_REGEX.test(line)) return true;
+  if (/\d/.test(line) && ENGLISH_ROMANIZED_OR_FLOOR_ADDRESS_REGEX.test(line)) return true;
+  return false;
+}
+
+function isEnglishAddressContinuation(line: string): boolean {
+  if (!line || line.length < 4 || line.length > 64) return false;
+  if (ENGLISH_CITY_STATE_ZIP_STRICT_REGEX.test(line)) return true;
+  if (ENGLISH_CITY_STATE_ZIP_REGEX.test(line) && /\d{4,6}/.test(line)) return true;
+  return false;
+}
+
+function hasLikelyCompanyWord(line: string): boolean {
+  return ENGLISH_STRONG_CORPORATE_REGEX.test(line) || ENGLISH_SOFT_CORPORATE_REGEX.test(line);
 }
 
 function findKoreanTitleInText(text: string): string | null {
@@ -328,6 +396,15 @@ function normalizeKoreanNameCandidate(token: string): string {
   return token.replace(/\s+/g, '');
 }
 
+const KOREAN_DOUBLE_SURNAMES = ['남궁', '황보', '제갈', '선우', '독고', '사공', '서문', '동방', '망절'];
+
+function hasValidKoreanSurname(compact: string): boolean {
+  if (compact.length >= 4 && KOREAN_DOUBLE_SURNAMES.some((s) => compact.startsWith(s))) {
+    return true;
+  }
+  return KOREAN_VALID_SURNAMES.has(compact[0]);
+}
+
 function isLikelyKoreanName(token: string): boolean {
   const compact = normalizeKoreanNameCandidate(token);
   if (!/^[가-힣]{2,4}$/.test(compact)) return false;
@@ -335,7 +412,7 @@ function isLikelyKoreanName(token: string): boolean {
   if (KOREAN_TITLES.some((t) => compact === t || compact.endsWith(t))) return false;
   if (KOREAN_CORPORATE_MARKERS.some((m) => compact.includes(m))) return false;
 
-  if (compact.length === 3 && !KOREAN_VALID_SURNAMES.has(compact[0])) {
+  if (compact.length >= 3 && !hasValidKoreanSurname(compact)) {
     return false;
   }
   return true;
@@ -400,14 +477,25 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
   let address = '';
 
   const residualSegments: PositionedSegment[] = [];
+  const consumedLineIndexes = new Set<number>();
 
-  rawLines.forEach((originalLine, lineIndex) => {
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    if (consumedLineIndexes.has(lineIndex)) continue;
+    const originalLine = rawLines[lineIndex];
     const cleaned = stripContactTokensFromLine(originalLine);
-    if (!cleaned || cleaned.length < 2) return;
+    if (!cleaned || cleaned.length < 2) continue;
 
-    if (!address && KOREAN_ADDRESS_REGEX.test(cleaned)) {
-      address = cleaned;
-      return;
+    if (!address && (KOREAN_ADDRESS_REGEX.test(cleaned) || isLikelyEnglishAddressLine(cleaned))) {
+      let fullAddress = cleaned;
+      if (lineIndex + 1 < rawLines.length) {
+        const nextCleaned = stripContactTokensFromLine(rawLines[lineIndex + 1]);
+        if (nextCleaned && isEnglishAddressContinuation(nextCleaned)) {
+          fullAddress = `${cleaned}, ${nextCleaned}`;
+          consumedLineIndexes.add(lineIndex + 1);
+        }
+      }
+      address = fullAddress;
+      continue;
     }
 
     const parts = cleaned
@@ -418,16 +506,65 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
     for (const part of parts) {
       residualSegments.push({ text: part, lineIndex });
     }
-  });
+  }
 
   const remainingForNameAndFallback: PositionedSegment[] = [];
 
   for (const item of residualSegments) {
     const segment = item.text;
-    const hasKrCorp = KOREAN_CORPORATE_MARKERS.some((marker) => segment.includes(marker));
-    const hasEnCorp = ENGLISH_CORPORATE_REGEX.test(segment);
+    const hasStrongKrCorp = KOREAN_STRONG_CORPORATE_MARKERS.some((marker) => segment.includes(marker));
+    const hasKrCorp = hasStrongKrCorp || KOREAN_CORPORATE_MARKERS.some((marker) => segment.includes(marker));
+    const hasStrongEnCorp = ENGLISH_STRONG_CORPORATE_REGEX.test(segment);
+    const hasEnCorp = hasStrongEnCorp || ENGLISH_CORPORATE_REGEX.test(segment);
+    const hasSoftEnCorp = !hasStrongEnCorp && ENGLISH_SOFT_CORPORATE_REGEX.test(segment);
     const krTitleMatch = findKoreanTitleInText(segment);
     const enTitleMatch = segment.match(ENGLISH_TITLES_REGEX);
+
+    // Handle bilingual same-line names like "이서연 Seoyeon Lee" or "Seoyeon Lee (이서연)"
+    if (!hasKrCorp && !hasStrongEnCorp && !krTitleMatch && !enTitleMatch) {
+      const krFirst = segment.match(/^([가-힣]{2,4})\s*\(?([A-Za-z][A-Za-z\s.'-]{1,36})\)?$/);
+      if (krFirst && isLikelyKoreanName(krFirst[1]) && isCapitalizedEnglishName(krFirst[2])) {
+        if (!nameKr) nameKr = normalizeKoreanNameCandidate(krFirst[1]);
+        if (!nameEn) nameEn = krFirst[2].trim();
+        continue;
+      }
+      const enFirst = segment.match(/^([A-Za-z][A-Za-z\s.'-]{1,36})\s*\(?([가-힣]{2,4})\)?$/);
+      if (enFirst && isCapitalizedEnglishName(enFirst[1]) && isLikelyKoreanName(enFirst[2])) {
+        if (!nameEn) nameEn = enFirst[1].trim();
+        if (!nameKr) nameKr = normalizeKoreanNameCandidate(enFirst[2]);
+        continue;
+      }
+    }
+
+    // Handle combined English "Sarah Connor, Product Manager" or "John Smith - CTO"
+    // Avoid flipping "Director, Business Development" (title, department) into a person's name
+    if (enTitleMatch && !hasKrCorp && !hasStrongEnCorp) {
+      const splitMatch = segment.match(/^([^,–—-]+?)\s*(,|[-–—])\s+(.+)$/);
+      if (splitMatch) {
+        const left = splitMatch[1].trim();
+        const separator = splitMatch[2];
+        const right = splitMatch[3].trim();
+        if (
+          isCapitalizedEnglishName(left) &&
+          !ENGLISH_CREDENTIALS_REGEX.test(right) &&
+          ENGLISH_TITLES_REGEX.test(right)
+        ) {
+          if (!nameEn) nameEn = left;
+          if (!title) title = right;
+          continue;
+        }
+        if (
+          separator !== ',' &&
+          isCapitalizedEnglishName(right) &&
+          !ENGLISH_CREDENTIALS_REGEX.test(left) &&
+          ENGLISH_TITLES_REGEX.test(left)
+        ) {
+          if (!nameEn) nameEn = right;
+          if (!title) title = left;
+          continue;
+        }
+      }
+    }
 
     // Handle combined Korean "김민수 수석 디자이너", "홍길동 대표이사", "대표이사 홍길동", "김민수 Senior Designer"
     if ((krTitleMatch || enTitleMatch) && !hasKrCorp) {
@@ -478,8 +615,22 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
       }
     }
 
-    // Corporate suffix match -> Company
-    if (!company && (hasKrCorp || hasEnCorp)) {
+    // Prefer job title when a segment combines a title keyword with a soft corporate noun (e.g. "Solutions Architect", "Systems Engineer")
+    if (enTitleMatch && hasSoftEnCorp && segment.length <= 48 && !hasKrCorp) {
+      if (!title) {
+        title = segment;
+        continue;
+      }
+    }
+
+    // Corporate suffix match -> Company (avoid turning sector+title like "디자인 팀장" into company)
+    if (
+      !company &&
+      (hasStrongKrCorp ||
+        hasStrongEnCorp ||
+        (hasKrCorp && !krTitleMatch) ||
+        (hasEnCorp && !enTitleMatch && !krTitleMatch))
+    ) {
       company = segment;
       continue;
     }
@@ -499,7 +650,7 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
 
   // Infer Korean 2-4 syllable name and capitalized English name from remaining top-weighted lines
   const krCandidates: Array<{ value: string; score: number }> = [];
-  const enCandidates: Array<{ value: string; score: number }> = [];
+  const enCandidates: Array<{ value: string; score: number; lineIndex: number }> = [];
   const leftoverForCompanyFallback: PositionedSegment[] = [];
 
   for (const item of remainingForNameAndFallback) {
@@ -521,10 +672,12 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
       const wordCount = segment.trim().split(/\s+/).length;
       const looksLikeOrgBanner = isAllCapsBanner(segment) && wordCount >= 3 && !segment.includes(',');
       if (!looksLikeOrgBanner) {
+        const companyWordPenalty = hasLikelyCompanyWord(segment) ? -30 : 0;
         const formatBonus = wordCount === 2 ? 6 : 3;
         enCandidates.push({
           value: segment,
-          score: topWeight + formatBonus,
+          score: topWeight + formatBonus + companyWordPenalty,
+          lineIndex: item.lineIndex,
         });
         continue;
       }
@@ -538,9 +691,20 @@ export function parseBusinessCardText(rawText: string): ParsedCardFields {
     nameKr = krCandidates[0].value;
   }
 
-  if (!nameEn && enCandidates.length > 0) {
+  if (enCandidates.length > 0) {
     enCandidates.sort((a, b) => b.score - a.score);
-    nameEn = enCandidates[0].value;
+    const startIdx = !nameEn ? 1 : 0;
+    if (!nameEn) {
+      nameEn = enCandidates[0].value;
+    }
+    // Any unused English name candidate (e.g. "Google Cloud", "Atelier Lumiere") remains eligible for company fallback
+    for (let i = startIdx; i < enCandidates.length; i += 1) {
+      leftoverForCompanyFallback.push({
+        text: enCandidates[i].value,
+        lineIndex: enCandidates[i].lineIndex,
+      });
+    }
+    leftoverForCompanyFallback.sort((a, b) => a.lineIndex - b.lineIndex);
   }
 
   if (!company) {

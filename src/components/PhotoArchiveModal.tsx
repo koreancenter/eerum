@@ -665,6 +665,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     }
     if (canSet(nameEn, parsed.nameEn)) {
       setNameEn(parsed.nameEn);
+      applied += 1;
     }
     if (canSet(phone, parsed.phone)) {
       setPhone(parsed.phone);
@@ -750,6 +751,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
           parsed.title ||
           parsed.email ||
           parsed.website ||
+          parsed.address ||
           parsed.extraNotes.length > 0
       );
 
