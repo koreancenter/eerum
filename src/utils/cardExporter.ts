@@ -19,6 +19,62 @@ export interface VCardOptions {
 
 import { sanitizeExternalUrl } from './sanitizeUrl';
 
+export type SocialChannel = 'linkedin' | 'instagram' | 'kakao';
+
+/**
+ * Normalizes a full URL or shorthand @handle / username for supported social channels
+ * and validates it via sanitizeExternalUrl to block unsafe protocols.
+ */
+export function normalizeSocialUrl(
+  raw: string | undefined,
+  channel: SocialChannel
+): string | null {
+  const value = (raw || '').trim();
+  if (!value) return null;
+
+  if (/^https?:\/\//i.test(value)) {
+    return sanitizeExternalUrl(value) || null;
+  }
+
+  const withoutAt = value.replace(/^@+/, '').trim();
+  if (!withoutAt) return null;
+
+  if (channel === 'instagram') {
+    if (/^[a-zA-Z0-9._-]+$/.test(withoutAt)) {
+      return sanitizeExternalUrl(`https://instagram.com/${withoutAt}`) || null;
+    }
+    return sanitizeExternalUrl(`https://${withoutAt}`) || null;
+  }
+
+  if (channel === 'linkedin') {
+    if (withoutAt.includes('.')) {
+      return sanitizeExternalUrl(`https://${withoutAt}`) || null;
+    }
+    return sanitizeExternalUrl(`https://www.linkedin.com/in/${withoutAt}`) || null;
+  }
+
+  if (channel === 'kakao') {
+    if (withoutAt.includes('.')) {
+      return sanitizeExternalUrl(`https://${withoutAt}`) || null;
+    }
+    return sanitizeExternalUrl(`https://open.kakao.com/o/${withoutAt}`) || null;
+  }
+
+  return null;
+}
+
+function escapeCsvCell(value: string | number | undefined | null): string {
+  const str = String(value ?? '').replace(/\0/g, '');
+  // Guard against Excel formula injection on untrusted user strings
+  const formulaSafe = /^[=+\-@\t\r]/.test(str) && !/^\+\d[\d\s\-().]*$/.test(str)
+    ? `'${str}`
+    : str;
+  if (/[",\r\n]/.test(formulaSafe)) {
+    return `"${formulaSafe.replace(/"/g, '""')}"`;
+  }
+  return formulaSafe;
+}
+
 function escapeVCardValue(value: string): string {
   return value
     .replace(/\0/g, '')
@@ -80,6 +136,12 @@ export class CardExporter {
     if (phone) lines.push(`TEL;TYPE=CELL,VOICE:${escapeVCardValue(phone)}`);
     if (email) lines.push(`EMAIL;TYPE=INTERNET,PREF:${escapeVCardValue(email)}`);
     if (website) lines.push(`URL:${escapeVCardValue(website)}`);
+    const linkedin = normalizeSocialUrl(data.linkedinUrl, 'linkedin');
+    const instagram = normalizeSocialUrl(data.instagramUrl, 'instagram');
+    const kakao = normalizeSocialUrl(data.kakaoUrl, 'kakao');
+    if (linkedin) lines.push(`X-SOCIALPROFILE;TYPE=linkedin:${escapeVCardValue(linkedin)}`);
+    if (instagram) lines.push(`X-SOCIALPROFILE;TYPE=instagram:${escapeVCardValue(instagram)}`);
+    if (kakao) lines.push(`X-SOCIALPROFILE;TYPE=kakaotalk:${escapeVCardValue(kakao)}`);
     if (address) lines.push(`ADR;TYPE=WORK:;;${escapeVCardValue(address)};;;;`);
 
     const noteText = (options.note || '').trim();
@@ -162,6 +224,101 @@ export class CardExporter {
   }
 
   /**
+   * Builds an Excel-friendly UTF-8 BOM CSV string for vault contacts.
+   */
+  static toCsv(cards: StoredCard[]): string {
+    if (!Array.isArray(cards) || cards.length === 0) return '';
+    const isEn = getCurrentLocale() === 'en';
+    const headers = isEn
+      ? [
+          'Name',
+          'English Name',
+          'Organization',
+          'English Organization',
+          'Title',
+          'English Title',
+          'Phone',
+          'Email',
+          'Website',
+          'LinkedIn',
+          'Instagram',
+          'KakaoTalk',
+          'Address',
+          'Category',
+          'Met Date',
+          'Met Location',
+          'Memo',
+        ]
+      : [
+          '성명',
+          '영문 성명',
+          '소속',
+          '영문 소속',
+          '직함',
+          '영문 직함',
+          '연락처',
+          '이메일',
+          '웹사이트',
+          '링크드인',
+          '인스타그램',
+          '카카오톡',
+          '주소',
+          '카테고리',
+          '만난 날짜',
+          '만난 장소',
+          '메모',
+        ];
+
+    const rows = cards.map((card) => {
+      const d = card.data;
+      return [
+        d.name || d.nameKr || '',
+        d.nameEn || d.details?.en_name || '',
+        d.organizationKr || d.organization || '',
+        d.organization || '',
+        d.titleKr || d.title || '',
+        d.title || '',
+        d.phone || d.phoneRaw || '',
+        d.email || '',
+        sanitizeExternalUrl(d.website) || '',
+        normalizeSocialUrl(d.linkedinUrl, 'linkedin') || '',
+        normalizeSocialUrl(d.instagramUrl, 'instagram') || '',
+        normalizeSocialUrl(d.kakaoUrl, 'kakao') || '',
+        d.addressKr || d.address_en || d.addressEn || '',
+        card.category || '',
+        card.metAt || '',
+        card.metLocation || '',
+        card.memo ?? card.notes ?? '',
+      ]
+        .map(escapeCsvCell)
+        .join(',');
+    });
+
+    return `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows].join('\r\n')}`;
+  }
+
+  /**
+   * Triggers browser download of an Excel-compatible UTF-8 BOM CSV file.
+   */
+  static downloadCsv(cards: StoredCard[], filename?: string): number {
+    if (!Array.isArray(cards) || cards.length === 0) return 0;
+    const csvContent = this.toCsv(cards);
+    if (!csvContent) return 0;
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const dateStamp = new Date().toISOString().split('T')[0];
+    link.download = filename || `eerum-contacts-${dateStamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return cards.length;
+  }
+
+  /**
    * Compiles portable, single-file HTML bundle with embedded dark mode styling and QR connection
    */
   static toStandaloneHtml(
@@ -206,6 +363,18 @@ export class CardExporter {
     const safeEmailHref = escapeHtmlText(cleanEmail);
     const resolvedSafeWhatsapp = sanitizeExternalUrl(data.whatsappUrl);
     const safeWhatsappUrl = resolvedSafeWhatsapp ? escapeHtmlText(resolvedSafeWhatsapp) : '';
+    const safeLinkedinUrl = (() => {
+      const normalized = normalizeSocialUrl(data.linkedinUrl, 'linkedin');
+      return normalized ? escapeHtmlText(normalized) : '';
+    })();
+    const safeInstagramUrl = (() => {
+      const normalized = normalizeSocialUrl(data.instagramUrl, 'instagram');
+      return normalized ? escapeHtmlText(normalized) : '';
+    })();
+    const safeKakaoUrl = (() => {
+      const normalized = normalizeSocialUrl(data.kakaoUrl, 'kakao');
+      return normalized ? escapeHtmlText(normalized) : '';
+    })();
     const safeDownloadName = escapeHtmlText(
       (data.name || data.nameKr || 'card').replace(/[^a-zA-Z0-9가-힣_-]/g, '_').toLowerCase()
     );
@@ -443,6 +612,15 @@ ${fontStylesheetTags}
       ${safeWhatsappUrl ? `<a href="${safeWhatsappUrl}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:text-white hover:border-neutral-700 transition-colors" title="${isEn ? 'WhatsApp Chat' : 'WhatsApp 대화'}">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path></svg>
       </a>` : ''}
+      ${safeLinkedinUrl ? `<a href="${safeLinkedinUrl}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:text-white hover:border-neutral-700 transition-colors" title="LinkedIn">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8a6 6 0 016 6v7h-4v-7a2 2 0 00-2-2 2 2 0 00-2 2v7h-4v-7a6 6 0 016-6zM2 9h4v12H2z"></path><circle cx="4" cy="4" r="2" stroke-width="2"></circle></svg>
+      </a>` : ''}
+      ${safeInstagramUrl ? `<a href="${safeInstagramUrl}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:text-white hover:border-neutral-700 transition-colors" title="Instagram">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="20" height="20" x="2" y="2" rx="5" ry="5" stroke-width="2"></rect><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" stroke-width="2"></line></svg>
+      </a>` : ''}
+      ${safeKakaoUrl ? `<a href="${safeKakaoUrl}" target="_blank" rel="noopener noreferrer" class="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:text-white hover:border-neutral-700 transition-colors" title="${isEn ? 'KakaoTalk' : '카카오톡'}">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7.9 20A9 9 0 104 16.1L2 22Z"></path></svg>
+      </a>` : ''}
       <a href="mailto:${safeEmailHref}" class="p-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:text-white hover:border-neutral-700 transition-colors" title="${isEn ? 'Send Email' : '이메일 보내기'}">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
       </a>
@@ -520,6 +698,9 @@ export const downloadVCard = (data: CardData = CARD_DATA): void => CardExporter.
 export const generateBatchVCard = (cards: StoredCard[]): string => CardExporter.toBatchVCard(cards);
 export const downloadBatchVCard = (cards: StoredCard[], filename?: string): number =>
   CardExporter.downloadBatchVCard(cards, filename);
+export const generateCsv = (cards: StoredCard[]): string => CardExporter.toCsv(cards);
+export const downloadCsv = (cards: StoredCard[], filename?: string): number =>
+  CardExporter.downloadCsv(cards, filename);
 export const generateStandaloneHtml = (
   data: CardData,
   theme: CardTheme = 'pure_white',

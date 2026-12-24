@@ -661,6 +661,52 @@ export default function App() {
     [sampleMyCards, selectedSampleMyCardId, selectedSampleVaultCardId, showToast, t.toasts.sampleDeleted]
   );
 
+  const handleBulkDeleteSampleCards = useCallback(
+    (cardIds: string[]) => {
+      if (!cardIds || cardIds.length === 0) return;
+      const deleteSet = new Set(cardIds);
+      const targets = sampleVaultCards.filter((c) => deleteSet.has(c.id));
+      if (targets.length === 0) return;
+
+      const targetIds = new Set(targets.map((c) => c.id));
+      setSampleVaultCards((prev) => prev.filter((c) => !targetIds.has(c.id)));
+      if (selectedSampleVaultCardId && targetIds.has(selectedSampleVaultCardId)) {
+        setSelectedSampleVaultCardId(null);
+      }
+      setSampleDraftedIds((prev) => prev.filter((id) => !targetIds.has(id)));
+      showToast(
+        locale === 'en'
+          ? `Deleted ${targets.length} sample card${targets.length > 1 ? 's' : ''}.`
+          : `샘플 명함 ${targets.length}장을 삭제했습니다.`
+      );
+    },
+    [sampleVaultCards, selectedSampleVaultCardId, showToast, locale]
+  );
+
+  const handleBulkMoveSampleCategory = useCallback(
+    (cardIds: string[], targetCategory: string) => {
+      if (!cardIds || cardIds.length === 0 || !targetCategory.trim()) return;
+      const cleanCategory = targetCategory.trim();
+      const idSet = new Set(cardIds);
+      const targets = sampleVaultCards.filter((c) => idSet.has(c.id));
+      if (targets.length === 0) return;
+
+      const moveIds = new Set(targets.map((c) => c.id));
+      const nowIso = new Date().toISOString();
+      setSampleVaultCards((prev) =>
+        prev.map((c) =>
+          moveIds.has(c.id) ? { ...c, category: cleanCategory, updatedAt: nowIso } : c
+        )
+      );
+      showToast(
+        locale === 'en'
+          ? `Moved ${targets.length} card${targets.length > 1 ? 's' : ''} to ${cleanCategory}.`
+          : `${targets.length}장의 명함을 '${cleanCategory}'(으)로 이동했습니다.`
+      );
+    },
+    [sampleVaultCards, showToast, locale]
+  );
+
   const handleImportSampleCards = useCallback(
     (importedCards: StoredCard[]) => {
       if (!importedCards || importedCards.length === 0) return;
@@ -1065,6 +1111,13 @@ export default function App() {
       prev.theme === activeDetailCard.theme ? prev : { ...prev, theme: activeDetailCard.theme }
     );
   }, [activeDetailCard?.id, activeDetailCard?.theme]);
+
+  useEffect(() => {
+    if (!modals.isPrintOpen || !modalTargetCard?.theme) return;
+    setPrintConfig((prev) =>
+      prev.theme === modalTargetCard.theme ? prev : { ...prev, theme: modalTargetCard.theme }
+    );
+  }, [modals.isPrintOpen, modalTargetCard?.id, modalTargetCard?.theme]);
 
   const handleShare = async (cardToShare?: StoredCard) => {
     const targetCard = cardToShare || modalTargetCard;
@@ -1635,6 +1688,8 @@ export default function App() {
                         modals.openScan(cardToEdit);
                       }}
                       onDeleteCard={handleDeleteSampleCard}
+                      onBulkDeleteCards={handleBulkDeleteSampleCards}
+                      onBulkMoveCategory={handleBulkMoveSampleCategory}
                       onExportCard={(cardToExport) => {
                         setSampleModalCardId(cardToExport.id);
                         modals.openExport();
@@ -1857,6 +1912,16 @@ export default function App() {
                       } else {
                         vault.handleDeleteCard(id);
                       }
+                    });
+                  }}
+                  onBulkDeleteCards={(ids) => {
+                    vault.requireUnlock(() => {
+                      vault.handleBulkDeleteCards(ids);
+                    });
+                  }}
+                  onBulkMoveCategory={(ids, targetCategory) => {
+                    vault.requireUnlock(() => {
+                      vault.handleBulkMoveCategory(ids, targetCategory);
                     });
                   }}
                   onExportCard={(cardToExport) => {
@@ -2382,8 +2447,24 @@ export default function App() {
             <PrintSheet
               data={modalTargetCard.data}
               config={printConfig}
+              originalTheme={modalTargetCard.theme}
               card_features={modalTargetCard.card_features}
               layout_type={modalTargetCard.layout_type}
+              photoUrl={
+                modalTargetCard.photo_url ||
+                modalTargetCard.front_image_url ||
+                modalTargetCard.scannedImage
+              }
+              backPhotoUrl={
+                modalTargetCard.back_photo_url ||
+                modalTargetCard.back_image_url ||
+                modalTargetCard.scannedImageBack
+              }
+              isPhotoCard={Boolean(
+                modalTargetCard.isPhotoCard || modalTargetCard.creation_mode === 'photo'
+              )}
+              html_front={modalTargetCard.html_front}
+              html_back={modalTargetCard.html_back}
             />
           </Suspense>
         </LazyErrorBoundary>

@@ -1,5 +1,11 @@
 import type React from 'react';
-import { CardTheme, CardFeatures, CardLayoutType } from '../types/card';
+import {
+  CardTheme,
+  CardFeatures,
+  CardLayoutType,
+  type BgOverlayStrength,
+  type BgTextTone,
+} from '../types/card';
 import { parseHexColor, getContrastRatio } from '../utils/cardThemeHarmony';
 import { getSpecialSurfaceTheme } from './cardSurfaceThemes';
 
@@ -416,6 +422,8 @@ export const DEFAULT_CARD_FEATURES: CardFeatures = {
   monogram_text: '',
   custom_bg_color: '',
   custom_bg_image: '',
+  bg_overlay_strength: 'medium',
+  bg_text_tone: 'auto',
   font_family: 'default',
   accent_color: '',
   name_scale: 'md',
@@ -427,6 +435,77 @@ export const DEFAULT_CARD_FEATURES: CardFeatures = {
   show_back_website: true,
   show_back_address: true,
 };
+
+export interface BgImageReadabilityConfig {
+  strength: BgOverlayStrength;
+  textTone: BgTextTone;
+  /** true = light translucent scrim + dark text; false = dark translucent scrim + light text */
+  effectiveIsLight: boolean;
+  /** Representative canvas color used to calibrate WCAG text contrast over the scrim */
+  effectiveCanvasHex: string;
+  /** Subtle frosted blur & slight scale to prevent blurred edge bleed */
+  imgClassName: string;
+  /** Smooth directional gradient scrim stronger over text regions */
+  scrimStyle: React.CSSProperties;
+}
+
+/**
+ * Resolves unified blur, directional gradient scrim, and text tone for custom background photos.
+ */
+export function resolveBgImageReadability(
+  features: Pick<CardFeatures, 'bg_overlay_strength' | 'bg_text_tone'> | undefined,
+  themeIsLight: boolean
+): BgImageReadabilityConfig {
+  const strength: BgOverlayStrength =
+    features?.bg_overlay_strength === 'soft' || features?.bg_overlay_strength === 'strong'
+      ? features.bg_overlay_strength
+      : 'medium';
+  const textTone: BgTextTone =
+    features?.bg_text_tone === 'dark' || features?.bg_text_tone === 'light'
+      ? features.bg_text_tone
+      : 'auto';
+
+  const effectiveIsLight = textTone === 'auto' ? themeIsLight : textTone === 'dark';
+
+  const presets = {
+    soft: {
+      aLeft: 0.54,
+      aMid: 0.34,
+      aRight: 0.22,
+      blur: '',
+    },
+    medium: {
+      aLeft: 0.78,
+      aMid: 0.58,
+      aRight: 0.44,
+      blur: 'blur-[1.5px] scale-[1.03]',
+    },
+    strong: {
+      aLeft: 0.90,
+      aMid: 0.78,
+      aRight: 0.66,
+      blur: 'blur-[3px] scale-[1.05]',
+    },
+  } as const;
+
+  const p = presets[strength];
+  const baseRgb = effectiveIsLight ? '250, 248, 244' : '14, 14, 16';
+  const scrimStyle: React.CSSProperties = {
+    backgroundImage: [
+      `linear-gradient(108deg, rgba(${baseRgb}, ${p.aLeft}) 0%, rgba(${baseRgb}, ${p.aMid}) 58%, rgba(${baseRgb}, ${p.aRight}) 100%)`,
+      `linear-gradient(180deg, rgba(${baseRgb}, ${(p.aMid * 0.42).toFixed(2)}) 0%, rgba(${baseRgb}, 0) 36%, rgba(${baseRgb}, ${(p.aLeft * 0.46).toFixed(2)}) 100%)`,
+    ].join(', '),
+  };
+
+  return {
+    strength,
+    textTone,
+    effectiveIsLight,
+    effectiveCanvasHex: effectiveIsLight ? '#F8F6F1' : '#121215',
+    imgClassName: p.blur,
+    scrimStyle,
+  };
+}
 
 export function generateMonogram(name: string, subName?: string): string {
   const candidates = [name, subName].map((s) => (s || '').trim()).filter(Boolean);

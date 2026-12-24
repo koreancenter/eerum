@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
+  CheckSquare,
   ChevronDown,
+  Download,
+  FileSpreadsheet,
   GitMerge,
   LayoutGrid,
   List,
@@ -15,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { StoredCard } from '../../types/card';
 import { SORT_OPTIONS, type VaultSortOption } from '../../utils/cardSorting';
-import { downloadBatchVCard } from '../../utils/cardExporter';
+import { downloadBatchVCard, downloadCsv } from '../../utils/cardExporter';
 import type { VaultViewMode } from '../VaultView';
 import { useLocale } from '../../hooks/useLocale';
 
@@ -51,6 +54,8 @@ export interface VaultToolbarProps {
   onCancelInlineAdd: () => void;
   onCommitInlineAdd: (e?: React.FormEvent) => void;
   onTriggerToast: (msg: string) => void;
+  isSelectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
 }
 
 export const VaultToolbar: React.FC<VaultToolbarProps> = ({
@@ -85,24 +90,36 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
   onCancelInlineAdd,
   onCommitInlineAdd,
   onTriggerToast,
+  isSelectionMode = false,
+  onToggleSelectionMode,
 }) => {
   const { locale, t } = useLocale();
+  const isEn = locale === 'en';
   const [isSortDropdownOpen, setIsSortDropdownOpen] = useState<boolean>(false);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState<'mobile' | 'desktop' | null>(null);
   const sortDropdownRef = useRef<HTMLDivElement>(null);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const mobileExportMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!isSortDropdownOpen) return;
+    if (!isSortDropdownOpen && !isExportMenuOpen) return;
     const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
-      if (
-        sortDropdownRef.current &&
-        !sortDropdownRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      if (isSortDropdownOpen && sortDropdownRef.current && !sortDropdownRef.current.contains(target)) {
         setIsSortDropdownOpen(false);
+      }
+      if (
+        isExportMenuOpen &&
+        (!exportMenuRef.current || !exportMenuRef.current.contains(target)) &&
+        (!mobileExportMenuRef.current || !mobileExportMenuRef.current.contains(target))
+      ) {
+        setIsExportMenuOpen(null);
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsSortDropdownOpen(false);
+        setIsExportMenuOpen(null);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -113,7 +130,7 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
       document.removeEventListener('touchstart', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isSortDropdownOpen]);
+  }, [isSortDropdownOpen, isExportMenuOpen]);
 
   const currentSortOption = useMemo(
     () => SORT_OPTIONS.find((opt) => opt.id === sortBy) || SORT_OPTIONS[0],
@@ -127,9 +144,22 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
       : t.vault.exportAll(sortedCards.length);
 
   const handleBatchVCardExport = () => {
+    setIsExportMenuOpen(null);
     const count = downloadBatchVCard(sortedCards);
     if (count > 0) {
       onTriggerToast(t.vault.exportedVcfToast(count));
+    }
+  };
+
+  const handleBatchCsvExport = () => {
+    setIsExportMenuOpen(null);
+    const count = downloadCsv(sortedCards);
+    if (count > 0) {
+      onTriggerToast(
+        isEn
+          ? `Exported ${count} contact${count > 1 ? 's' : ''} to CSV (Excel).`
+          : `${count}장의 명함을 CSV(엑셀)로 내보냈습니다.`
+      );
     }
   };
 
@@ -193,17 +223,65 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
               </button>
             </div>
 
-            {cardsCount > 0 && (
+            {cardsCount > 0 && onToggleSelectionMode && (
               <button
                 type="button"
-                disabled={sortedCards.length === 0}
-                onClick={handleBatchVCardExport}
-                aria-label={exportLabel}
-                title={exportLabel}
-                className="w-8.5 h-8.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                onClick={onToggleSelectionMode}
+                aria-pressed={isSelectionMode}
+                aria-label={isEn ? 'Select multiple cards' : '다중 선택'}
+                title={isEn ? 'Select multiple cards' : '다중 선택'}
+                className={`w-8.5 h-8.5 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+                  isSelectionMode
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-transparent'
+                    : 'bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
+                }`}
               >
-                <UserPlus className="w-3.5 h-3.5 stroke-[1.5] shrink-0" />
+                <CheckSquare className="w-3.5 h-3.5 stroke-[1.6]" />
               </button>
+            )}
+
+            {cardsCount > 0 && (
+              <div className="relative shrink-0" ref={mobileExportMenuRef}>
+                <button
+                  type="button"
+                  disabled={sortedCards.length === 0}
+                  aria-expanded={isExportMenuOpen === 'mobile'}
+                  aria-haspopup="menu"
+                  onClick={() =>
+                    setIsExportMenuOpen((prev) => (prev === 'mobile' ? null : 'mobile'))
+                  }
+                  aria-label={exportLabel}
+                  title={exportLabel}
+                  className="w-8.5 h-8.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                >
+                  <Download className="w-3.5 h-3.5 stroke-[1.6] shrink-0" />
+                </button>
+                {isExportMenuOpen === 'mobile' && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-44 py-1.5 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] shadow-[var(--app-shadow)] z-50 animate-in fade-in zoom-in-95 duration-150"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleBatchVCardExport}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer text-left"
+                    >
+                      <UserPlus className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                      <span>{isEn ? 'Contacts (.vcf)' : '연락처 (.vcf)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleBatchCsvExport}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer text-left"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                      <span>{isEn ? 'Excel · CSV (.csv)' : '엑셀 · CSV (.csv)'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             <button
@@ -398,18 +476,67 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
               </button>
             </div>
 
-            {/* 4. Icon-only Batch .vcf Export Button */}
-            {cardsCount > 0 && (
+            {/* 4. Multi-Select Toggle */}
+            {cardsCount > 0 && onToggleSelectionMode && (
               <button
                 type="button"
-                disabled={sortedCards.length === 0}
-                onClick={handleBatchVCardExport}
-                aria-label={exportLabel}
-                title={exportLabel}
-                className="w-9 sm:w-9.5 h-9 sm:h-9.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                onClick={onToggleSelectionMode}
+                aria-pressed={isSelectionMode}
+                aria-label={isEn ? 'Select multiple cards' : '다중 선택'}
+                title={isEn ? 'Select multiple cards' : '다중 선택'}
+                className={`w-9 sm:w-9.5 h-9 sm:h-9.5 rounded-xl border inline-flex items-center justify-center cursor-pointer transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+                  isSelectionMode
+                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-transparent'
+                    : 'bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
+                }`}
               >
-                <UserPlus className="w-3.5 h-3.5 stroke-[1.5] shrink-0" />
+                <CheckSquare className="w-3.5 h-3.5 stroke-[1.6]" />
               </button>
+            )}
+
+            {/* 5. Icon-only Batch Export Menu (.vcf / .csv) */}
+            {cardsCount > 0 && (
+              <div className="relative shrink-0" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  disabled={sortedCards.length === 0}
+                  aria-expanded={isExportMenuOpen === 'desktop'}
+                  aria-haspopup="menu"
+                  onClick={() =>
+                    setIsExportMenuOpen((prev) => (prev === 'desktop' ? null : 'desktop'))
+                  }
+                  aria-label={exportLabel}
+                  title={exportLabel}
+                  className="w-9 sm:w-9.5 h-9 sm:h-9.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+                >
+                  <Download className="w-3.5 h-3.5 stroke-[1.6] shrink-0" />
+                </button>
+                {isExportMenuOpen === 'desktop' && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-44 py-1.5 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] shadow-[var(--app-shadow)] z-50 animate-in fade-in zoom-in-95 duration-150"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleBatchVCardExport}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer text-left"
+                    >
+                      <UserPlus className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                      <span>{isEn ? 'Contacts (.vcf)' : '연락처 (.vcf)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleBatchCsvExport}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer text-left"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                      <span>{isEn ? 'Excel · CSV (.csv)' : '엑셀 · CSV (.csv)'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* 5. "+ Add Card" Primary CTA Button */}

@@ -178,6 +178,137 @@ async function prepareImageCanvas(imageSrc: string): Promise<{
 }
 
 /**
+ * Creates a dedicated OCR-only preprocessed canvas (NEVER modifies the user's saved card photo):
+ * - Gently upscales low-res images to improve Korean Hangul & small-digit stroke clarity
+ * - Converts to luminance grayscale
+ * - Automatically detects dark cardstock and inverts to dark-ink-on-white for OCR engines
+ * - Normalizes uneven lighting/shadows with a coarse local background map
+ * - Applies gentle unsharp sharpening and contrast boost
+ */
+function buildPreprocessedOcrCanvas(sourceCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  try {
+    const srcW = sourceCanvas.width;
+    const srcH = sourceCanvas.height;
+    const longEdge = Math.max(srcW, srcH);
+
+    // Upscale small photos gently toward ~1440px, cap huge photos at 1800px
+    const scale = longEdge < 1000 ? Math.min(2, 1440 / Math.max(1, longEdge)) : Math.min(1, 1800 / longEdge);
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
+
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return sourceCanvas;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(sourceCanvas, 0, 0, w, h);
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const total = w * h;
+    const gray = new Float32Array(total);
+    const hist = new Uint32Array(256);
+
+    for (let i = 0; i < total; i++) {
+      const p = i * 4;
+      const lum = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      gray[i] = lum;
+      hist[Math.min(255, Math.round(lum))] += 1;
+    }
+
+    // Check if the card is dark-background (invert for better OCR accuracy)
+    let accum = 0;
+    let medianLum = 180;
+    for (let b = 0; b < 256; b++) {
+      accum += hist[b];
+      if (accum >= total * 0.5) {
+        medianLum = b;
+        break;
+      }
+    }
+    const invertForDarkCard = medianLum < 108;
+    if (invertForDarkCard) {
+      for (let i = 0; i < total; i++) {
+        gray[i] = 255 - gray[i];
+      }
+    }
+
+    // Coarse background illumination map (removes residual shadows)
+    const gw = Math.max(8, Math.round(w / 24));
+    const gh = Math.max(8, Math.round(h / 24));
+    const bgGrid = new Float32Array(gw * gh);
+    for (let gy = 0; gy < gh; gy++) {
+      const sy0 = Math.floor((gy * h) / gh);
+      const sy1 = Math.min(h, Math.floor(((gy + 1) * h) / gh));
+      for (let gx = 0; gx < gw; gx++) {
+        const sx0 = Math.floor((gx * w) / gw);
+        const sx1 = Math.min(w, Math.floor(((gx + 1) * w) / gw));
+        let maxV = 120;
+        for (let sy = sy0; sy < sy1; sy += 2) {
+          const row = sy * w;
+          for (let sx = sx0; sx < sx1; sx += 2) {
+            const v = gray[row + sx];
+            if (v > maxV) maxV = v;
+          }
+        }
+        bgGrid[gy * gw + gx] = maxV;
+      }
+    }
+
+    // Division normalization + gentle S-curve
+    const norm = new Float32Array(total);
+    for (let y = 0; y < h; y++) {
+      const gy = Math.min(gh - 1, Math.floor((y * gh) / h));
+      for (let x = 0; x < w; x++) {
+        const gx = Math.min(gw - 1, Math.floor((x * gw) / w));
+        const bg = Math.max(60, bgGrid[gy * gw + gx]);
+        const idx = y * w + x;
+        const scaled = Math.min(255, (gray[idx] * 248) / bg);
+        const t = scaled / 255;
+        const contrasted =
+          t < 0.56
+            ? Math.pow(t / 0.56, 1.38) * 0.48
+            : 1 - Math.pow((1 - t) / 0.44, 1.5) * 0.52;
+        norm[idx] = contrasted * 255;
+      }
+    }
+
+    // Subtle 3x3 unsharp boost for razor-sharp Hangul & digit strokes
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        let v = norm[idx];
+        if (x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+          const lap =
+            4 * norm[idx] -
+            norm[idx - 1] -
+            norm[idx + 1] -
+            norm[idx - w] -
+            norm[idx + w];
+          v = Math.max(0, Math.min(255, v + lap * 0.35));
+        }
+        const byte = Math.round(v);
+        const p = idx * 4;
+        data[p] = byte;
+        data[p + 1] = byte;
+        data[p + 2] = byte;
+        data[p + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    return out;
+  } catch {
+    return sourceCanvas;
+  }
+}
+
+/**
  * Groups native TextDetector bounding-box blocks into reading-order text lines.
  */
 function formatDetectedBlocksAsLines(blocks: DetectedTextBlock[]): string {
@@ -302,10 +433,18 @@ export async function runLocalCardOcr(
 
   emitProgress(4, isEn ? 'Preparing card image' : '명함 이미지 준비 중');
   const { canvas, fallbackSrc } = await prepareImageCanvas(imageSrc);
+  const ocrCanvas = buildPreprocessedOcrCanvas(canvas);
+  let ocrFallbackSrc = fallbackSrc;
+  try {
+    ocrFallbackSrc = ocrCanvas.toDataURL('image/png');
+  } catch {
+    ocrFallbackSrc = fallbackSrc;
+  }
 
-  // Stage 1: Native Browser TextDetector API
+  // Stage 1: Native Browser TextDetector API (try preprocessed first, fallback to raw if empty)
   emitProgress(12, isEn ? 'Checking browser TextDetector' : '브라우저 내장 TextDetector 확인 중');
-  const nativeText = await tryNativeTextDetector(canvas);
+  const nativeText =
+    (await tryNativeTextDetector(ocrCanvas)) || (await tryNativeTextDetector(canvas));
   if (nativeText) {
     emitProgress(100, isEn ? 'Native text recognition complete' : '브라우저 내장 텍스트 인식 완료');
     return {
@@ -315,7 +454,7 @@ export async function runLocalCardOcr(
     };
   }
 
-  // Stage 2: On-Demand CDN Tesseract Fallback
+  // Stage 2: On-Demand CDN Tesseract Fallback (uses dedicated OCR-preprocessed PNG)
   emitProgress(15, isEn ? 'Loading on-device OCR engine' : '온디바이스 OCR 엔진 로드 중');
   const tesseract = await loadTesseractFromCdn();
 
@@ -332,7 +471,7 @@ export async function runLocalCardOcr(
     });
 
     emitProgress(50, isEn ? 'Reading card text' : '명함 텍스트 판독 중');
-    const result = await worker.recognize(fallbackSrc);
+    const result = await worker.recognize(ocrFallbackSrc);
     emitProgress(100, isEn ? 'Complete' : '완료');
 
     return {

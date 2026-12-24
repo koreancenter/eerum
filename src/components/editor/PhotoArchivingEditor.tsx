@@ -5,15 +5,18 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  QrCode,
   ScanText,
   ShieldCheck,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { CardData } from '../../types/card';
-import { cropAndCompressCardImage } from '../../utils/imageProcess';
 import { ParsedCardFields, parseBusinessCardText } from '../../utils/parseBusinessCardText';
 import { CategorySelectSection, EDITOR_INPUT_CLASS } from './CategorySelectSection';
 import { ProfileFieldsGroup } from './ProfileFieldsGroup';
+import { CardScannerModal, type CardScanOutput } from '../CardScannerModal';
+import { type DetectedQrPayload } from '../../utils/cardQrScanner';
 import { useLocale } from '../../hooks/useLocale';
 
 interface PhotoArchivingEditorProps {
@@ -66,7 +69,18 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
   const backInputRef = useRef<HTMLInputElement>(null);
   const [activeSide, setActiveSide] = useState<'front' | 'back'>('front');
   const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [isCompressing, setIsCompressing] = useState<boolean>(false);
+  const [isCompressing] = useState<boolean>(false);
+  const [scannerState, setScannerState] = useState<{
+    isOpen: boolean;
+    side: 'front' | 'back';
+    initialFile: File | null;
+    initialMode: 'camera' | 'album';
+  }>({
+    isOpen: false,
+    side: 'front',
+    initialFile: null,
+    initialMode: 'camera',
+  });
 
   // Local OCR States
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
@@ -77,6 +91,7 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
   const [showRawText, setShowRawText] = useState<boolean>(false);
   const [pendingParsed, setPendingParsed] = useState<ParsedCardFields | null>(null);
   const [conflictingFields, setConflictingFields] = useState<ConflictFieldSummary[]>([]);
+  const [detectedQr, setDetectedQr] = useState<DetectedQrPayload | null>(null);
 
   const currentImageUrl = activeSide === 'front' ? frontImageUrl : backImageUrl;
 
@@ -88,33 +103,82 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
     setShowRawText(false);
     setPendingParsed(null);
     setConflictingFields([]);
+    setDetectedQr(null);
   };
 
-  const processFile = async (file: File, side: 'front' | 'back') => {
-    if (!file.type.startsWith('image/')) return;
-    setIsCompressing(true);
-    try {
-      const result = await cropAndCompressCardImage(file, {
-        targetWidth: 900,
-        targetHeight: 540,
-        quality: 0.88,
-        format: 'image/webp',
-      });
-      if (side === 'front') {
-        onChangeFrontImage(result.dataUrl);
-        resetOcrFeedback();
-      } else {
-        onChangeBackImage(result.dataUrl);
+  const openScanner = (
+    side: 'front' | 'back',
+    options?: { file?: File | null; mode?: 'camera' | 'album' }
+  ) => {
+    setScannerState({
+      isOpen: true,
+      side,
+      initialFile: options?.file ?? null,
+      initialMode: options?.mode ?? 'camera',
+    });
+  };
+
+  const handleScanComplete = (result: CardScanOutput) => {
+    if (scannerState.side === 'front') {
+      onChangeFrontImage(result.dataUrl);
+      resetOcrFeedback();
+      setDetectedQr(result.detectedQr ?? null);
+    } else {
+      onChangeBackImage(result.dataUrl);
+      if (result.detectedQr && result.detectedQr.kind !== 'text') {
+        setDetectedQr(result.detectedQr);
       }
-    } catch (err) {
-      console.error('Image compression error:', err);
-    } finally {
-      setIsCompressing(false);
     }
+  };
+
+  const handleApplyDetectedQr = () => {
+    if (!detectedQr || detectedQr.kind === 'text') return;
+    const f = detectedQr.fields;
+    let applied = 0;
+
+    const fillIfEmpty = (existing: string, value?: string, apply?: (val: string) => void) => {
+      if (!value || !value.trim() || !apply) return;
+      if (existing.trim().length > 0) return;
+      apply(value.trim());
+      applied += 1;
+    };
+
+    fillIfEmpty(cardData.name || '', f.name, (v) => onChangeCardData('name', v));
+    fillIfEmpty(
+      cardData.organizationKr || cardData.organization || '',
+      f.organization,
+      (v) => onChangeCardData('organizationKr', v)
+    );
+    fillIfEmpty(cardData.titleKr || cardData.title || '', f.title, (v) =>
+      onChangeCardData('titleKr', v)
+    );
+    fillIfEmpty(cardData.phone || '', f.phone, (v) => onChangeCardData('phone', v));
+    fillIfEmpty(cardData.email || '', f.email, (v) => onChangeCardData('email', v));
+    if (!isMyCardMode) {
+      fillIfEmpty(cardData.website || '', f.website, (v) => onChangeCardData('website', v));
+    }
+    fillIfEmpty(cardData.addressKr || '', f.address, (v) => onChangeCardData('addressKr', v));
+
+    setDetectedQr(null);
+    setOcrMessage(
+      applied > 0
+        ? isEn
+          ? `${applied} fields filled from QR code. Please review before saving.`
+          : `QR 정보로 ${applied}개 항목이 자동 입력되었습니다.`
+        : isEn
+          ? 'No empty fields left to fill from QR code.'
+          : '비어 있는 항목이 없어 기존 입력값을 유지했습니다.'
+    );
+  };
+
+  const processFile = (file: File, side: 'front' | 'back') => {
+    if (!file.type.startsWith('image/')) return;
+    openScanner(side, { file });
   };
 
   const handleUpload = (e: React.ChangeEvent<HTMLInputElement>, side: 'front' | 'back') => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file) processFile(file, side);
   };
 
@@ -405,13 +469,12 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          onClick={() => !currentImageUrl && triggerCurrentInput()}
           className={`relative w-full aspect-[9/5] rounded-xl border overflow-hidden flex flex-col items-center justify-center ${
             isDragging
               ? 'border-[var(--app-accent)] bg-[var(--app-highlight)]/40'
               : currentImageUrl
                 ? 'border-[var(--editor-input-border)] bg-[var(--editor-input-bg)]'
-                : 'border-dashed border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] bg-[var(--editor-input-bg)] cursor-pointer transition-colors'
+                : 'border-dashed border-[var(--editor-input-border)] bg-[var(--editor-input-bg)] transition-colors'
           }`}
         >
           {currentImageUrl ? (
@@ -422,16 +485,28 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"
               />
-              <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center gap-2.5">
+              <div className="absolute inset-0 bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openScanner(activeSide, { mode: 'camera' });
+                  }}
+                  className="px-3 py-2 rounded-lg bg-[var(--app-accent)] text-[var(--app-accent-fg)] hover:opacity-90 font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5 stroke-[1.75]" />
+                  <span>{isEn ? 'Rescan' : '재스캔'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     triggerCurrentInput();
                   }}
-                  className="px-3.5 py-2 rounded-lg bg-[var(--app-accent)] text-[var(--app-accent-fg)] hover:opacity-90 font-medium text-xs cursor-pointer"
+                  className="px-3 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {isEn ? 'Change' : '변경'}
+                  <Upload className="w-3.5 h-3.5 stroke-[1.5]" />
+                  <span>{isEn ? 'Album' : '앨범'}</span>
                 </button>
                 <button
                   type="button"
@@ -448,12 +523,31 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center p-4 sm:p-6 text-center space-y-2 pointer-events-none">
-              <Camera className="w-5 h-5 text-[var(--editor-label)] stroke-[1.75]" />
-              <p className="text-xs font-medium text-[var(--editor-label)]">
+            <div className="flex flex-col items-center justify-center p-4 sm:p-6 text-center space-y-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openScanner(activeSide, { mode: 'camera' })}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+                >
+                  <Camera className="w-4 h-4 stroke-[1.75]" />
+                  <span>{isEn ? 'Scan Camera' : '카메라 스캔'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={triggerCurrentInput}
+                  className="px-4 py-2.5 rounded-xl bg-[var(--app-surface)] hover:bg-[var(--app-highlight)] border border-[var(--editor-input-border)] text-[var(--editor-text)] font-medium text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5 stroke-[1.75]" />
+                  <span>{isEn ? 'Album' : '앨범 선택'}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-[var(--editor-muted)]">
                 {isCompressing
                   ? isEn ? 'Optimizing image...' : '이미지를 정리하는 중...'
-                  : isEn ? 'Drag & drop or click to upload photo' : '사진을 드래그하거나 클릭하여 업로드'}
+                  : isEn
+                    ? 'Guide frame · Perspective crop · Shadow removal'
+                    : '가이드 촬영 · 4모서리 보정 · 그림자 제거'}
               </p>
             </div>
           )}
@@ -462,7 +556,6 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
             type="file"
             ref={frontInputRef}
             accept="image/*"
-            capture="environment"
             className="hidden"
             onChange={(e) => handleUpload(e, 'front')}
           />
@@ -470,7 +563,6 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
             type="file"
             ref={backInputRef}
             accept="image/*"
-            capture="environment"
             className="hidden"
             onChange={(e) => handleUpload(e, 'back')}
           />
@@ -479,6 +571,24 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
         {/* Privacy-First Browser Local OCR Trigger & Feedback */}
         {frontImageUrl && (
           <div className="space-y-2.5 pt-1">
+            {detectedQr && detectedQr.kind !== 'text' && (
+              <button
+                type="button"
+                onClick={handleApplyDetectedQr}
+                className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {detectedQr.kind === 'url'
+                    ? isEn
+                      ? 'Fill Website from QR'
+                      : 'QR 링크 자동 채우기'
+                    : isEn
+                      ? 'Fill Contact from QR'
+                      : 'QR 정보 채우기'}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleRunLocalOcr}
@@ -756,6 +866,32 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
           </div>
         </div>
       </section>
+
+      <CardScannerModal
+        isOpen={scannerState.isOpen}
+        side={scannerState.side}
+        initialFile={scannerState.initialFile}
+        initialMode={scannerState.initialMode}
+        allowContinuousBack={true}
+        onSaveSide={(savedSide, result) => {
+          if (savedSide === 'front') {
+            onChangeFrontImage(result.dataUrl);
+            resetOcrFeedback();
+            setDetectedQr(result.detectedQr ?? null);
+            setActiveSide('front');
+          } else {
+            onChangeBackImage(result.dataUrl);
+            if (result.detectedQr && result.detectedQr.kind !== 'text') {
+              setDetectedQr(result.detectedQr);
+            }
+            setActiveSide('back');
+          }
+        }}
+        onClose={() =>
+          setScannerState((prev) => ({ ...prev, isOpen: false, initialFile: null }))
+        }
+        onComplete={handleScanComplete}
+      />
     </div>
   );
 };

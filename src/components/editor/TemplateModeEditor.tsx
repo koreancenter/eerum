@@ -6,12 +6,15 @@ import {
   CardData,
   CardBackLayout,
   CardTypeScale,
+  type BgOverlayStrength,
+  type BgTextTone,
 } from '../../types/card';
 import {
   LAYOUT_PRESETS,
   isVerticalLayout,
   normalizeHexColor,
   resolveThemeStyles,
+  resolveBgImageReadability,
 } from '../../constants/templates';
 import {
   CARD_FONT_PRESETS,
@@ -98,6 +101,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
   const [isProcessingBgImage, setIsProcessingBgImage] = useState(false);
   const [hoveredLayoutId, setHoveredLayoutId] = useState<CardLayoutType | null>(null);
   const [fontFilter, setFontFilter] = useState<'all' | 'kr' | 'en'>('all');
+  const [showAllFonts, setShowAllFonts] = useState(false);
   const [surfaceTab, setSurfaceTab] = useState<CardThemeCategory>(() => getThemeCategory(theme));
 
   useEffect(() => {
@@ -111,6 +115,15 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
     if (fontFilter === 'kr') return preset.group === 'kr_sans' || preset.group === 'kr_serif';
     return preset.group === 'en';
   });
+  const canCollapseFonts = fontFilter === 'all' && visibleFontPresets.length > 6;
+  const displayedFontPresets = (() => {
+    if (!canCollapseFonts || showAllFonts) return visibleFontPresets;
+    const baseSlice = visibleFontPresets.slice(0, 6);
+    if (baseSlice.some((p) => p.id === activeFontPreset.id)) return baseSlice;
+    const activeMatch = visibleFontPresets.find((p) => p.id === activeFontPreset.id);
+    return activeMatch ? [...baseSlice.slice(0, 5), activeMatch] : baseSlice;
+  })();
+  const hiddenFontsCount = Math.max(0, visibleFontPresets.length - displayedFontPresets.length);
 
   const FONT_FILTER_TABS: { id: 'all' | 'kr' | 'en'; label: string; labelEn: string }[] = [
     { id: 'all', label: '전체', labelEn: 'All' },
@@ -209,7 +222,41 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
         format: 'image/webp',
         fillColor: resolvedCanvasHex,
       });
-      onChangeFeatures((prev) => ({ ...prev, custom_bg_image: result.dataUrl }));
+
+      // Sample average luminance on a tiny 16x16 canvas to auto-select light or dark text tone
+      let suggestedTone: BgTextTone = 'auto';
+      try {
+        const probe = new Image();
+        await new Promise<void>((resolve, reject) => {
+          probe.onload = () => resolve();
+          probe.onerror = () => reject(new Error('probe failed'));
+          probe.src = result.dataUrl;
+        });
+        const c = document.createElement('canvas');
+        c.width = 16;
+        c.height = 16;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.drawImage(probe, 0, 0, 16, 16);
+          const pixels = ctx.getImageData(0, 0, 16, 16).data;
+          let sumLum = 0;
+          const count = pixels.length / 4;
+          for (let i = 0; i < pixels.length; i += 4) {
+            sumLum += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+          }
+          const avgLum = count > 0 ? sumLum / count : 160;
+          suggestedTone = avgLum < 126 ? 'light' : 'dark';
+        }
+      } catch {
+        suggestedTone = 'auto';
+      }
+
+      onChangeFeatures((prev) => ({
+        ...prev,
+        custom_bg_image: result.dataUrl,
+        bg_overlay_strength: prev.bg_overlay_strength || 'medium',
+        bg_text_tone: suggestedTone,
+      }));
     } catch (err) {
       console.error('Background image upload error:', err);
     } finally {
@@ -388,9 +435,9 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                 />
               </div>
             ) : (
-              /* Luxury Metallic & Tactile Texture Live Swatches */
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+              /* Luxury Metallic & Tactile Texture Circular Swatches (unified with Paper dots) */
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5 min-h-[40px] sm:min-h-[36px]">
                   {activeSurfaceOptions.map((surfaceOpt) => {
                     const isSelected = !activeCustomHex && theme === surfaceOpt.id;
                     const displayLabel = isEn ? surfaceOpt.nameEn : surfaceOpt.name;
@@ -400,52 +447,45 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                         key={surfaceOpt.id}
                         type="button"
                         onClick={() => handleSelectPresetTheme(surfaceOpt.id)}
+                        aria-label={`${displayLabel} · ${displayDesc}`}
                         aria-pressed={isSelected}
                         title={`${displayLabel} · ${displayDesc}`}
                         style={{
                           backgroundColor: surfaceOpt.canvasHex,
                           boxShadow: surfaceOpt.rimShadow,
                         }}
-                        className={`relative h-12 sm:h-11 rounded-lg overflow-hidden border text-left cursor-pointer px-3 flex items-end pb-2 focus-visible:outline-none transition-transform active:scale-[0.98] ${
+                        className={`relative w-9 h-9 sm:w-8 sm:h-8 rounded-full overflow-hidden border cursor-pointer transition-transform hover:scale-105 active:scale-95 focus-visible:outline-none ${
                           isSelected
-                            ? 'border-[var(--app-accent)] ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+                            ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
                             : surfaceOpt.isLight
-                              ? 'border-black/15 hover:border-black/35'
-                              : 'border-white/15 hover:border-white/35'
+                              ? 'border-black/15 dark:border-white/20'
+                              : 'border-white/20'
                         }`}
                       >
-                        <div
+                        <span
                           aria-hidden="true"
                           className="absolute inset-0 pointer-events-none"
                           style={surfaceOpt.surfaceStyle}
                         />
-                        <span
-                          className="relative z-10 text-[11.5px] font-semibold tracking-tight leading-none truncate"
-                          style={{ color: surfaceOpt.accent }}
-                        >
-                          {displayLabel}
-                        </span>
                       </button>
                     );
                   })}
-                </div>
 
-                {activeSpecialSurface && activeSpecialSurface.category === surfaceTab && (
-                  <p
+                  <span
                     aria-live="polite"
-                    className="text-xs leading-[1.125rem] text-[var(--app-fg-muted,var(--app-text-muted))]"
+                    className="ml-0.5 text-xs text-[var(--editor-muted)] truncate min-w-0"
                   >
-                    <span className="font-medium text-[var(--editor-text)]">
-                      {isEn ? activeSpecialSurface.nameEn : activeSpecialSurface.name}
-                    </span>
-                    <span className="mx-1.5 opacity-50" aria-hidden="true">
-                      ·
-                    </span>
-                    <span>
-                      {isEn ? activeSpecialSurface.descriptionEn : activeSpecialSurface.description}
-                    </span>
-                  </p>
-                )}
+                    {activeSpecialSurface && activeSpecialSurface.category === surfaceTab ? (
+                      <span className="font-medium text-[var(--editor-text)]">
+                        {isEn ? activeSpecialSurface.nameEn : activeSpecialSurface.name}
+                      </span>
+                    ) : (
+                      <span>
+                        {isEn ? 'Select finish' : '마감 선택'}
+                      </span>
+                    )}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -459,44 +499,131 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                 onChange={handleBgImageUpload}
               />
               {features.custom_bg_image ? (
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => bgImageInputRef.current?.click()}
-                    disabled={isProcessingBgImage}
-                    title={isEn ? 'Change background image' : '배경 이미지 변경'}
-                    aria-label={isEn ? 'Change background image' : '배경 이미지 변경'}
-                    className="group relative h-9 aspect-[9/5] rounded-lg overflow-hidden border border-[var(--editor-control-border)] hover:border-[var(--editor-input-border-hover)] cursor-pointer shrink-0 transition-colors"
-                  >
-                    <img
-                      src={features.custom_bg_image}
-                      alt={isEn ? 'Background image' : '배경 이미지'}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => bgImageInputRef.current?.click()}
-                    disabled={isProcessingBgImage}
-                    title={isEn ? 'Select a different background image' : '다른 배경 이미지 선택'}
-                    className="h-10 sm:h-9 px-3.5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
-                  >
-                    {isProcessingBgImage
-                      ? isEn ? 'Optimizing...' : '최적화 중...'
-                      : isEn ? 'Change' : '변경'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChangeFeatures((prev) => ({ ...prev, custom_bg_image: '' }))
-                    }
-                    title={isEn ? 'Remove background image' : '배경 이미지 삭제'}
-                    aria-label={isEn ? 'Remove background image' : '배경 이미지 삭제'}
-                    className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--editor-label)] hover:text-rose-500 inline-flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 stroke-[1.75]" />
-                  </button>
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => bgImageInputRef.current?.click()}
+                      disabled={isProcessingBgImage}
+                      title={isEn ? 'Change background image' : '배경 이미지 변경'}
+                      aria-label={isEn ? 'Change background image' : '배경 이미지 변경'}
+                      className="group relative h-9 aspect-[9/5] rounded-lg overflow-hidden border border-[var(--editor-control-border)] hover:border-[var(--editor-input-border-hover)] cursor-pointer shrink-0 transition-colors"
+                    >
+                      <img
+                        src={features.custom_bg_image}
+                        alt={isEn ? 'Background image' : '배경 이미지'}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => bgImageInputRef.current?.click()}
+                      disabled={isProcessingBgImage}
+                      title={isEn ? 'Select a different background image' : '다른 배경 이미지 선택'}
+                      className="h-10 sm:h-9 px-3.5 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-[var(--editor-input-border-hover)] hover:bg-[var(--app-highlight)] text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+                    >
+                      {isProcessingBgImage
+                        ? isEn ? 'Optimizing...' : '최적화 중...'
+                        : isEn ? 'Change' : '변경'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeFeatures((prev) => ({ ...prev, custom_bg_image: '' }))
+                      }
+                      title={isEn ? 'Remove background image' : '배경 이미지 삭제'}
+                      aria-label={isEn ? 'Remove background image' : '배경 이미지 삭제'}
+                      className="h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-[var(--editor-control-border)] bg-[var(--editor-control-bg)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--editor-label)] hover:text-rose-500 inline-flex items-center justify-center cursor-pointer transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 stroke-[1.75]" />
+                    </button>
+                  </div>
+
+                  {/* Minimal Single-Row Background Readability Controls (visible only with bg image) */}
+                  {(() => {
+                    const bgCfg = resolveBgImageReadability(
+                      features,
+                      resolveThemeStyles(theme, features.custom_bg_color).isLight
+                    );
+                    return (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div
+                          role="group"
+                          aria-label={isEn ? 'Background overlay strength' : '배경 흐림·덮개 강도'}
+                          className="inline-flex items-center p-0.5 rounded-lg bg-[var(--editor-control-bg)] border border-[var(--editor-control-border)]"
+                        >
+                          {(
+                            [
+                              { id: 'soft', label: '약함', labelEn: 'Soft' },
+                              { id: 'medium', label: '보통', labelEn: 'Med' },
+                              { id: 'strong', label: '강함', labelEn: 'Strong' },
+                            ] as { id: BgOverlayStrength; label: string; labelEn: string }[]
+                          ).map((opt) => {
+                            const active = bgCfg.strength === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() =>
+                                  onChangeFeatures((prev) => ({
+                                    ...prev,
+                                    bg_overlay_strength: opt.id,
+                                  }))
+                                }
+                                className={`h-7 px-2.5 rounded-md text-[11px] cursor-pointer whitespace-nowrap transition-colors ${
+                                  active
+                                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold'
+                                    : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                                }`}
+                              >
+                                {isEn ? opt.labelEn : opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          role="group"
+                          aria-label={isEn ? 'Text tone over background' : '배경 위 글자색'}
+                          className="inline-flex items-center p-0.5 rounded-lg bg-[var(--editor-control-bg)] border border-[var(--editor-control-border)]"
+                        >
+                          {(
+                            [
+                              { id: 'dark', label: '어두운 글자', labelEn: 'Dark Text' },
+                              { id: 'light', label: '밝은 글자', labelEn: 'Light Text' },
+                            ] as { id: 'dark' | 'light'; label: string; labelEn: string }[]
+                          ).map((opt) => {
+                            const active =
+                              opt.id === 'dark'
+                                ? bgCfg.effectiveIsLight
+                                : !bgCfg.effectiveIsLight;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() =>
+                                  onChangeFeatures((prev) => ({
+                                    ...prev,
+                                    bg_text_tone: opt.id,
+                                  }))
+                                }
+                                className={`h-7 px-2.5 rounded-md text-[11px] cursor-pointer whitespace-nowrap transition-colors ${
+                                  active
+                                    ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold'
+                                    : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                                }`}
+                              >
+                                {isEn ? opt.labelEn : opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <button
@@ -609,11 +736,12 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-              {visibleFontPresets.map((preset) => {
+            <div className="grid grid-cols-2 gap-1.5">
+              {displayedFontPresets.map((preset) => {
                 const isSelected = activeFontPreset.id === preset.id;
                 const displayName = isEn ? preset.nameEn : preset.name;
-                const displaySample = isEn ? preset.sampleTextEn : preset.sampleText;
+                const shortSample =
+                  preset.group === 'en' ? 'Abc' : isEn ? 'Aa' : '가나';
                 return (
                   <button
                     key={preset.id}
@@ -625,8 +753,8 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                       }))
                     }
                     aria-pressed={isSelected}
-                    title={isEn ? preset.descriptionEn : preset.description}
-                    className={`px-3 py-2.5 rounded-lg border text-left cursor-pointer flex flex-col gap-0.5 min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors ${
+                    title={`${displayName} (${getFontGroupLabel(preset.group)}) · ${isEn ? preset.descriptionEn : preset.description}`}
+                    className={`h-10 px-2.5 rounded-lg border text-left cursor-pointer flex items-center gap-2 min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors ${
                       isSelected
                         ? 'bg-[var(--app-highlight)] border-[var(--app-accent)] ring-1 ring-[var(--app-accent)]/35'
                         : 'bg-[var(--editor-control-bg)] border-[var(--editor-control-border)] hover:border-[var(--editor-input-border-hover)]'
@@ -634,35 +762,48 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                   >
                     <span
                       style={preset.cssFamily ? { fontFamily: preset.cssFamily } : undefined}
-                      className="text-sm sm:text-[15px] font-semibold tracking-tight text-[var(--editor-text)] leading-snug truncate"
+                      className="text-sm font-semibold tracking-tight text-[var(--editor-text)] shrink-0 leading-none"
                     >
-                      {displaySample}
+                      {shortSample}
                     </span>
-                    <span className="flex items-center justify-between gap-1.5 min-w-0">
-                      <span className="text-[11px] font-medium text-[var(--editor-label)] truncate">
-                        {displayName}
-                      </span>
-                      <span className="text-[10px] text-[var(--editor-muted)] shrink-0">
-                        {getFontGroupLabel(preset.group)}
-                      </span>
+                    <span className="text-[11px] font-medium text-[var(--editor-label)] truncate min-w-0 flex-1">
+                      {displayName}
                     </span>
                   </button>
                 );
               })}
             </div>
 
-            <p
-              aria-live="polite"
-              className="text-xs leading-[1.125rem] text-[var(--app-fg-muted,var(--app-text-muted))]"
-            >
-              <span className="font-medium text-[var(--editor-text)]">
-                {isEn ? activeFontPreset.nameEn : activeFontPreset.name}
-              </span>
-              <span className="mx-1.5 opacity-50" aria-hidden="true">
-                ·
-              </span>
-              <span>{isEn ? activeFontPreset.descriptionEn : activeFontPreset.description}</span>
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p
+                aria-live="polite"
+                className="text-[11.5px] leading-snug text-[var(--app-fg-muted,var(--app-text-muted))] truncate min-w-0"
+              >
+                <span className="font-medium text-[var(--editor-text)]">
+                  {isEn ? activeFontPreset.nameEn : activeFontPreset.name}
+                </span>
+                <span className="mx-1.5 opacity-50" aria-hidden="true">
+                  ·
+                </span>
+                <span>{getFontGroupLabel(activeFontPreset.group)}</span>
+              </p>
+
+              {canCollapseFonts && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllFonts((prev) => !prev)}
+                  className="text-[11px] font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  {showAllFonts
+                    ? isEn
+                      ? 'Show less'
+                      : '접기'
+                    : isEn
+                      ? `More (+${hiddenFontsCount})`
+                      : `더보기 (+${hiddenFontsCount})`}
+                </button>
+              )}
+            </div>
 
             {/* Name & Body Type Scale Fine-Tuning */}
             <div className="pt-2 grid grid-cols-2 gap-3">

@@ -239,6 +239,22 @@
   font-family: var(--card-font-family) !important;
 }
 
+/* Readability lift for cards using custom background images */
+.card-bg-image-active.card-bg-scrim-light > *:not([aria-hidden="true"]) {
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.36);
+}
+.card-bg-image-active.card-bg-scrim-dark > *:not([aria-hidden="true"]) {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.card-bg-image-active .opacity-60,
+.card-bg-image-active .opacity-65,
+.card-bg-image-active .opacity-70,
+.card-bg-image-active .opacity-75,
+.card-bg-image-active .opacity-80,
+.card-bg-image-active .opacity-85 {
+  opacity: 0.96;
+}
+
 /* Reactive metallic / satin specular glare */
 .card-glare-overlay {
   opacity: var(--glare-opacity, 0);

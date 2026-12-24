@@ -2,17 +2,19 @@ import { toPng } from 'html-to-image';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import type { CardData, CardFeatures, CardLayoutType, CardTheme } from '../types/card';
-import { isVerticalLayout } from '../constants/templates';
+import { isVerticalLayout, resolveThemeStyles } from '../constants/templates';
 import { ensureCardFontLoaded } from '../constants/cardFonts';
 import { BusinessCardFront } from '../components/BusinessCardFront';
 import { BusinessCardBack } from '../components/BusinessCardBack';
+
+export type CardExportFace = 'front' | 'back' | 'duo';
 
 export interface CardPngExportOptions {
   data: CardData;
   theme: CardTheme;
   layout_type?: CardLayoutType;
   card_features?: CardFeatures;
-  face: 'front' | 'back';
+  face: CardExportFace;
   photoUrl?: string;
   backPhotoUrl?: string;
   isPhotoCard?: boolean;
@@ -21,18 +23,20 @@ export interface CardPngExportOptions {
   filename?: string;
 }
 
-function buildSafeFilename(name: string | undefined, face: 'front' | 'back'): string {
+function buildSafeFilename(name: string | undefined, face: CardExportFace): string {
   const cleaned = (name || 'eerum-card')
     .trim()
     .replace(/[^a-zA-Z0-9가-힣_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
-  return `${cleaned || 'eerum-card'}-${face}.png`;
+  const suffix = face === 'duo' ? 'front-back' : face;
+  return `${cleaned || 'eerum-card'}-${suffix}.png`;
 }
 
 /**
- * Renders the exact React business card component into an isolated offscreen stage
- * and rasterizes it to a crisp 3x high-resolution PNG file download.
+ * Renders the exact React business card component(s) into an isolated offscreen stage
+ * and rasterizes them to a crisp high-resolution PNG file download.
+ * Supports single 'front', 'back', or combined side-by-side 'duo' sheet export.
  */
 export async function downloadCardAsPng(options: CardPngExportOptions): Promise<void> {
   if (typeof document === 'undefined') return;
@@ -51,9 +55,15 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
   } = options;
 
   const isVertical = isVerticalLayout(layout_type);
-  const width = isVertical ? 360 : 540;
-  const height = isVertical ? 576 : 300;
-  const pixelRatio = 3; // 1620x900 landscape or 1080x1728 portrait
+  const cardWidth = isVertical ? 360 : 540;
+  const cardHeight = isVertical ? 576 : 300;
+  const isDuo = face === 'duo';
+
+  const pad = isDuo ? 48 : 0;
+  const gap = isDuo ? 40 : 0;
+  const width = isDuo ? cardWidth * 2 + gap + pad * 2 : cardWidth;
+  const height = isDuo ? cardHeight + pad * 2 : cardHeight;
+  const pixelRatio = isDuo ? 2 : 3;
 
   if (card_features?.font_family && card_features.font_family !== 'default') {
     ensureCardFontLoaded(card_features.font_family);
@@ -69,40 +79,97 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
   host.style.pointerEvents = 'none';
   host.style.zIndex = '-1';
   host.style.overflow = 'hidden';
-  host.style.borderRadius = '16px';
+  if (!isDuo) {
+    host.style.borderRadius = '16px';
+  }
   document.body.appendChild(host);
 
   const root = createRoot(host);
 
   try {
-    const element =
-      face === 'front'
-        ? React.createElement(BusinessCardFront, {
-            data,
-            theme,
-            layout_type,
-            card_features,
-            isPrintPreview: true,
-            hideBorder: true,
-            isPhotoCard,
-            photoUrl,
-            html_front,
-          })
-        : React.createElement(BusinessCardBack, {
-            data,
-            theme,
-            layout_type,
-            card_features,
-            isPrintPreview: true,
-            hideBorder: true,
-            backPhotoUrl,
-            html_back,
-          });
+    const frontEl = React.createElement(BusinessCardFront, {
+      data,
+      theme,
+      layout_type,
+      card_features,
+      isPrintPreview: true,
+      hideBorder: true,
+      isPhotoCard,
+      photoUrl,
+      html_front,
+    });
+
+    const backEl = React.createElement(BusinessCardBack, {
+      data,
+      theme,
+      layout_type,
+      card_features,
+      isPrintPreview: true,
+      hideBorder: true,
+      backPhotoUrl,
+      html_back,
+    });
+
+    let element: React.ReactElement;
+    if (isDuo) {
+      const themeResolved = resolveThemeStyles(theme, card_features?.custom_bg_color);
+      const studioBg = themeResolved.isLight ? '#ECE8E0' : '#121215';
+      const frameShadow = themeResolved.isLight
+        ? '0 18px 40px -12px rgba(24, 24, 27, 0.18), 0 0 0 1px rgba(24, 24, 27, 0.08)'
+        : '0 22px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08)';
+
+      element = React.createElement(
+        'div',
+        {
+          style: {
+            width: `${width}px`,
+            height: `${height}px`,
+            backgroundColor: studioBg,
+            padding: `${pad}px`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: `${gap}px`,
+            boxSizing: 'border-box',
+          },
+        },
+        React.createElement(
+          'div',
+          {
+            style: {
+              width: `${cardWidth}px`,
+              height: `${cardHeight}px`,
+              borderRadius: '16px',
+              overflow: 'hidden',
+              boxShadow: frameShadow,
+              flexShrink: 0,
+            },
+          },
+          frontEl
+        ),
+        React.createElement(
+          'div',
+          {
+            style: {
+              width: `${cardWidth}px`,
+              height: `${cardHeight}px`,
+              borderRadius: '16px',
+              overflow: 'hidden',
+              boxShadow: frameShadow,
+              flexShrink: 0,
+            },
+          },
+          backEl
+        )
+      );
+    } else {
+      element = face === 'front' ? frontEl : backEl;
+    }
 
     root.render(element);
 
     // Wait for React commit, fonts, QR SVG generation, and any embedded images
-    await new Promise((resolve) => window.setTimeout(resolve, 260));
+    await new Promise((resolve) => window.setTimeout(resolve, isDuo ? 320 : 260));
     if (document.fonts && typeof document.fonts.ready?.then === 'function') {
       try {
         await Promise.race([
@@ -113,7 +180,9 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
         // Proceed with currently loaded fonts
       }
     }
-    await new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+    await new Promise((resolve) =>
+      window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))
+    );
 
     let dataUrl: string;
     try {

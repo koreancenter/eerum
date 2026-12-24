@@ -1,6 +1,6 @@
 import React from 'react';
 import { CardData, CardOrientation } from '../types/card';
-import { downloadVCard } from '@/utils/cardExporter';
+import { downloadVCard, normalizeSocialUrl } from '@/utils/cardExporter';
 import { sanitizeExternalUrl } from '@/utils/sanitizeUrl';
 import { shareOrCopyLink } from '@/utils/share';
 import {
@@ -8,6 +8,9 @@ import {
   MessageSquare,
   Mail,
   Globe,
+  Linkedin,
+  Instagram,
+  MessageCircle,
   Edit3,
   Share2,
   UserPlus,
@@ -15,6 +18,7 @@ import {
   RectangleVertical,
   Trash2,
   StickyNote,
+  Reply,
   type LucideIcon,
 } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
@@ -37,7 +41,7 @@ interface ActionButtonsProps {
 }
 
 interface ContactChannelItem {
-  key: 'call' | 'sms' | 'email' | 'website';
+  key: 'call' | 'sms' | 'email' | 'website' | 'linkedin' | 'instagram' | 'kakao';
   href: string;
   Icon: LucideIcon;
   title: string;
@@ -60,12 +64,15 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   onShowToast,
   onInteraction,
 }) => {
-  const { t } = useLocale();
+  const { isEn, t } = useLocale();
   const phoneTarget = data.phoneRaw || data.phone?.replace(/[^0-9+]/g, '');
   const iconButtonClass =
     'w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] shrink-0';
 
   const safeWebsiteUrl = sanitizeExternalUrl(data.website);
+  const safeLinkedinUrl = normalizeSocialUrl(data.linkedinUrl, 'linkedin');
+  const safeInstagramUrl = normalizeSocialUrl(data.instagramUrl, 'instagram');
+  const safeKakaoUrl = normalizeSocialUrl(data.kakaoUrl, 'kakao');
 
   const contactChannels = (
     [
@@ -98,6 +105,30 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
         ariaLabel: isOwner ? t.cardActions.websiteOwner : t.cardActions.websiteVisitor,
         external: true,
       },
+      safeLinkedinUrl && {
+        key: 'linkedin',
+        href: safeLinkedinUrl,
+        Icon: Linkedin,
+        title: 'LinkedIn',
+        ariaLabel: 'LinkedIn',
+        external: true,
+      },
+      safeInstagramUrl && {
+        key: 'instagram',
+        href: safeInstagramUrl,
+        Icon: Instagram,
+        title: 'Instagram',
+        ariaLabel: 'Instagram',
+        external: true,
+      },
+      safeKakaoUrl && {
+        key: 'kakao',
+        href: safeKakaoUrl,
+        Icon: MessageCircle,
+        title: isEn ? 'KakaoTalk' : '카카오톡',
+        ariaLabel: isEn ? 'KakaoTalk' : '카카오톡',
+        external: true,
+      },
     ] as Array<ContactChannelItem | '' | undefined>
   ).filter((item): item is ContactChannelItem => Boolean(item));
 
@@ -125,6 +156,28 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
       onCopyError: () => onShowToast?.(t.cardActions.linkCopyFailedToast),
     });
   };
+
+  // Lightweight one-tap reply-contact template via native email/SMS (zero backend CRM)
+  const cleanEmail = (data.email || '').trim();
+  const recipientDisplay = (data.name || data.nameEn || '').trim();
+  const replyHref = (() => {
+    if (cleanEmail) {
+      const subject = isEn
+        ? `Great connecting, ${recipientDisplay || 'there'} — my contact`
+        : `[명함 회신] 반갑습니다${recipientDisplay ? `, ${recipientDisplay}님` : ''}`;
+      const body = isEn
+        ? `Hi${recipientDisplay ? ` ${recipientDisplay}` : ''},\n\nThanks for sharing your digital business card. Here is my contact info:\n\nName:\nCompany / Title:\nPhone:\nEmail:\n`
+        : `안녕하세요${recipientDisplay ? `, ${recipientDisplay}님` : ''}.\n공유해 주신 명함 잘 받았습니다. 제 연락처도 함께 회신드립니다.\n\n이름:\n소속 / 직함:\n연락처:\n이메일:\n`;
+      return `mailto:${encodeURIComponent(cleanEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    }
+    if (phoneTarget) {
+      const body = isEn
+        ? `Hi${recipientDisplay ? ` ${recipientDisplay}` : ''}, thanks for sharing your card! Here is my contact: [Name / Company / Phone]`
+        : `안녕하세요${recipientDisplay ? `, ${recipientDisplay}님` : ''}. 공유해 주신 명함 잘 받았습니다. 제 연락처도 남깁니다. (이름 / 소속 / 연락처)`;
+      return `sms:${phoneTarget}?body=${encodeURIComponent(body)}`;
+    }
+    return '';
+  })();
 
   return (
     <div
@@ -164,6 +217,19 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
           >
             <UserPlus className="w-4 h-4" />
           </button>
+
+          {/* Send My Contact Back (Lightweight mailto/sms reply) */}
+          {replyHref && (
+            <a
+              href={replyHref}
+              onClick={() => onInteraction?.()}
+              className={iconButtonClass}
+              title={isEn ? 'Reply with my contact' : '내 연락처 회신'}
+              aria-label={isEn ? 'Reply with my contact' : '내 연락처 회신'}
+            >
+              <Reply className="w-4 h-4" />
+            </a>
+          )}
 
           {/* Share Card Link */}
           <button

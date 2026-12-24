@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { CardData, CardFeatures } from '../../types/card';
 import { APP_BASE_DOMAIN } from '@/utils/cardSerializer';
 import { EDITOR_INPUT_CLASS } from './CategorySelectSection';
@@ -26,6 +27,12 @@ export const ProfileFieldsGroup: React.FC<ProfileFieldsGroupProps> = ({
   onChangeSlug,
 }) => {
   const { isEn } = useLocale();
+  const hasAnySocial = Boolean(
+    formData.linkedinUrl?.trim() ||
+      formData.instagramUrl?.trim() ||
+      formData.kakaoUrl?.trim()
+  );
+  const [isSocialOpen, setIsSocialOpen] = useState<boolean>(hasAnySocial);
 
   if (variant === 'compact') {
     return (
@@ -340,6 +347,64 @@ export const ProfileFieldsGroup: React.FC<ProfileFieldsGroupProps> = ({
               className={EDITOR_INPUT_CLASS}
             />
           </div>
+        </div>
+
+        {/* Minimal Collapsible Social Links (LinkedIn, Instagram, KakaoTalk) */}
+        <div className="pt-1">
+          <button
+            type="button"
+            aria-expanded={isSocialOpen}
+            onClick={() => setIsSocialOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--editor-label)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+          >
+            <span>{isEn ? 'Social Links (Optional)' : '소셜 링크 (선택)'}</span>
+            {isSocialOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 stroke-[1.75]" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 stroke-[1.75]" />
+            )}
+          </button>
+
+          {isSocialOpen && (
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-4 animate-in fade-in duration-150">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--editor-label)] block">
+                  LinkedIn
+                </label>
+                <input
+                  type="text"
+                  value={formData.linkedinUrl ?? ''}
+                  onChange={(e) => onChangeField('linkedinUrl', e.target.value)}
+                  placeholder="https://linkedin.com/in/username"
+                  className={`${EDITOR_INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[var(--editor-label)] block">
+                  Instagram
+                </label>
+                <input
+                  type="text"
+                  value={formData.instagramUrl ?? ''}
+                  onChange={(e) => onChangeField('instagramUrl', e.target.value)}
+                  placeholder="@handle or URL"
+                  className={`${EDITOR_INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="text-xs font-medium text-[var(--editor-label)] block">
+                  {isEn ? 'KakaoTalk / Open Chat' : '카카오톡 / 오픈채팅'}
+                </label>
+                <input
+                  type="text"
+                  value={formData.kakaoUrl ?? ''}
+                  onChange={(e) => onChangeField('kakaoUrl', e.target.value)}
+                  placeholder="https://open.kakao.com/o/..."
+                  className={`${EDITOR_INPUT_CLASS} font-mono`}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
     </>

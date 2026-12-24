@@ -8,6 +8,8 @@ import {
   TEXTURE_THEME_PRESETS,
   getSpecialSurfaceTheme,
 } from '../constants/cardSurfaceThemes';
+import { isVerticalLayout, normalizeHexColor, resolveThemeStyles } from '../constants/templates';
+import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { X, Printer, Info, Layers, ArrowLeft } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
 
@@ -20,6 +22,12 @@ interface PrintModalProps {
   isSubModal?: boolean;
   card_features?: CardFeatures;
   layout_type?: CardLayoutType;
+  originalTheme?: CardTheme;
+  photoUrl?: string;
+  backPhotoUrl?: string;
+  isPhotoCard?: boolean;
+  html_front?: string;
+  html_back?: string;
 }
 
 function formatKoreanThemeLabel(rawLabel: string): string {
@@ -36,6 +44,12 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   isSubModal = false,
   card_features,
   layout_type,
+  originalTheme,
+  photoUrl,
+  backPhotoUrl,
+  isPhotoCard,
+  html_front,
+  html_back,
 }) => {
   const { isEn, t } = useLocale();
   if (!isOpen) return null;
@@ -52,16 +66,39 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   };
 
   const isKr = config.size === 'kr-standard';
-  const widthDisplay = isKr ? '90 × 50 mm' : '85 × 55 mm';
-  const cardAspectClass = isKr ? 'aspect-[9/5]' : 'aspect-[85/55]';
+  const isVertical = isVerticalLayout(layout_type);
+  const widthDisplay = isVertical
+    ? (isKr ? '50 × 90 mm' : '55 × 85 mm')
+    : (isKr ? '90 × 50 mm' : '85 × 55 mm');
+  const cardAspectClass = isVertical
+    ? (isKr ? 'aspect-[5/9]' : 'aspect-[55/85]')
+    : (isKr ? 'aspect-[9/5]' : 'aspect-[85/55]');
+
+  const themeOverridden = Boolean(originalTheme && config.theme !== originalTheme);
+  const effectiveFeatures: CardFeatures | undefined = themeOverridden
+    ? { ...card_features, custom_bg_color: '' }
+    : card_features;
+  const resolvedPreviewStyle = resolveThemeStyles(
+    config.theme,
+    effectiveFeatures?.custom_bg_color
+  );
+  const customAccentHex = normalizeHexColor(effectiveFeatures?.accent_color) || undefined;
+  const previewHarmony = deriveCardThemeHarmony(
+    customAccentHex || resolvedPreviewStyle.accent,
+    resolvedPreviewStyle.isLight,
+    resolvedPreviewStyle.canvasHex
+  );
 
   const matchedSpecialSurface = getSpecialSurfaceTheme(config.theme);
   const matchedTheme = THEMES.find((themeOption) => themeOption.id === config.theme);
-  const activeThemeLabel = matchedSpecialSurface
-    ? (isEn ? matchedSpecialSurface.nameEn : matchedSpecialSurface.name)
-    : matchedTheme
-      ? (isEn ? matchedTheme.labelEn : formatKoreanThemeLabel(matchedTheme.label))
-      : config.theme;
+  const activeThemeLabel =
+    !themeOverridden && normalizeHexColor(card_features?.custom_bg_color)
+      ? `${isEn ? 'Custom' : '사용자 지정'} (${normalizeHexColor(card_features?.custom_bg_color)})`
+      : matchedSpecialSurface
+        ? (isEn ? matchedSpecialSurface.nameEn : matchedSpecialSurface.name)
+        : matchedTheme
+          ? (isEn ? matchedTheme.labelEn : formatKoreanThemeLabel(matchedTheme.label))
+          : config.theme;
 
   // Hairline Crop Marks Simulation
   const CropMarksPreview = () => (
@@ -251,7 +288,7 @@ export const PrintModal: React.FC<PrintModalProps> = ({
             {config.layout !== 'a4-sheet' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 items-start justify-items-center py-1">
                 {/* Front Card */}
-                <div className="w-full max-w-[360px] flex flex-col items-center">
+                <div className={`w-full ${isVertical ? 'max-w-[230px]' : 'max-w-[360px]'} flex flex-col items-center`}>
                   <span className="text-xs font-medium text-[var(--app-text-muted)] mb-2.5">{isEn ? 'Front' : '앞면'}</span>
                   <div className="relative p-2.5 w-full">
                     {config.showCropMarks && <CropMarksPreview />}
@@ -261,16 +298,20 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       <BusinessCardFront
                         data={data}
                         theme={config.theme}
-                        card_features={card_features}
+                        card_features={effectiveFeatures}
                         layout_type={layout_type}
                         isPrintPreview={true}
+                        hideBorder={true}
+                        isPhotoCard={isPhotoCard}
+                        photoUrl={photoUrl}
+                        html_front={html_front}
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* Back Card */}
-                <div className="w-full max-w-[360px] flex flex-col items-center">
+                <div className={`w-full ${isVertical ? 'max-w-[230px]' : 'max-w-[360px]'} flex flex-col items-center`}>
                   <span className="text-xs font-medium text-[var(--app-text-muted)] mb-2.5">{isEn ? 'Back' : '뒷면'}</span>
                   <div className="relative p-2.5 w-full">
                     {config.showCropMarks && <CropMarksPreview />}
@@ -280,9 +321,12 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       <BusinessCardBack
                         data={data}
                         theme={config.theme}
-                        card_features={card_features}
+                        card_features={effectiveFeatures}
                         layout_type={layout_type}
                         isPrintPreview={true}
+                        hideBorder={true}
+                        backPhotoUrl={backPhotoUrl}
+                        html_back={html_back}
                       />
                     </div>
                   </div>
@@ -301,20 +345,25 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                 </div>
 
                 <div className="relative bg-[var(--app-surface)] border border-[var(--app-border)] rounded-xl p-3 shadow-xl max-w-[280px] sm:max-w-xs w-full mx-auto aspect-[210/297]">
-                  <div className="w-full h-full grid grid-cols-2 gap-1.5 border border-dashed border-[var(--app-text-muted)]/40 p-1.5">
-                    {Array.from({ length: 10 }).map((_, i) => (
+                  <div className={`w-full h-full grid ${isVertical ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 border border-dashed border-[var(--app-text-muted)]/40 p-1.5`}>
+                    {Array.from({ length: isVertical ? 9 : 10 }).map((_, i) => (
                       <div
                         key={i}
-                        className="border border-[var(--app-border)] rounded flex flex-col justify-between p-1.5 bg-[var(--app-surface-subtle)] text-[7px] leading-tight overflow-hidden"
+                        style={{
+                          backgroundColor: resolvedPreviewStyle.canvasHex,
+                          color: previewHarmony.textPrimary,
+                          borderColor: previewHarmony.borderColor,
+                        }}
+                        className="border rounded flex flex-col justify-between p-1.5 text-[7px] leading-tight overflow-hidden"
                       >
-                        <div className="flex items-center justify-between text-[var(--app-text-muted)] font-mono tabular-nums text-[6px]">
+                        <div className="flex items-center justify-between opacity-65 font-mono tabular-nums text-[6px]">
                           <span>{i + 1}</span>
                           <span>{widthDisplay}</span>
                         </div>
-                        <div className="text-center font-semibold text-[var(--app-text)] truncate">
+                        <div className="text-center font-semibold truncate">
                           {data.name}
                         </div>
-                        <div className="text-[6px] text-[var(--app-text-muted)] text-center truncate">
+                        <div className="text-[6px] opacity-75 text-center truncate">
                           {data.organizationKr || data.organization}
                         </div>
                       </div>

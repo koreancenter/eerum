@@ -13,6 +13,7 @@ import {
   MoreVertical,
   Calendar,
   MapPin,
+  Check,
 } from 'lucide-react';
 import { resolveThemeStyles, normalizeHexColor } from '../constants/templates';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
@@ -301,6 +302,9 @@ export interface VaultCardItemProps {
   onExportCard: (card: StoredCard) => void;
   onOpenPhotoArchive: (card: StoredCard) => void;
   onRecordInteraction?: (cardId: string) => void;
+  isSelectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (cardId: string) => void;
 }
 
 const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
@@ -312,6 +316,9 @@ const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
   onExportCard,
   onOpenPhotoArchive,
   onRecordInteraction,
+  isSelectionMode = false,
+  isSelected = false,
+  onToggleSelect,
 }) => {
   const { t } = useLocale();
   const hasPhoto = Boolean(card.scannedImage);
@@ -407,17 +414,25 @@ const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
   );
 
   const handleSelectClick = useCallback(() => {
+    if (isSelectionMode && onToggleSelect) {
+      onToggleSelect(card.id);
+      return;
+    }
     onSelectCard(card);
-  }, [card, onSelectCard]);
+  }, [card, onSelectCard, isSelectionMode, onToggleSelect]);
 
   const handleBodyKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        onSelectCard(card);
+        if (isSelectionMode && onToggleSelect) {
+          onToggleSelect(card.id);
+        } else {
+          onSelectCard(card);
+        }
       }
     },
-    [card, onSelectCard]
+    [card, onSelectCard, isSelectionMode, onToggleSelect]
   );
 
   const stopLinkPropagation = useCallback(
@@ -450,8 +465,26 @@ const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
         ...themeHarmony.fallbackCssVars,
         backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
       }}
-      className={`group relative overflow-hidden rounded-xl border ${surfaceBorderClass} ${themeStyles.cardBg} p-4 sm:p-5 shadow-[var(--app-shadow)] transition-colors duration-150 flex flex-col justify-between gap-3.5 sm:gap-4 min-w-0`}
+      className={`group relative overflow-hidden rounded-xl border ${
+        isSelected
+          ? 'border-[var(--app-accent)] ring-2 ring-[var(--app-accent)]/60'
+          : surfaceBorderClass
+      } ${themeStyles.cardBg} p-4 sm:p-5 shadow-[var(--app-shadow)] transition-colors duration-150 flex flex-col justify-between gap-3.5 sm:gap-4 min-w-0`}
     >
+      {isSelectionMode && (
+        <span
+          aria-hidden="true"
+          className={`absolute top-2.5 right-2.5 z-20 w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+            isSelected
+              ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-accent-fg)]'
+              : themeStyles.isLight
+                ? 'bg-white/80 border-black/25'
+                : 'bg-black/50 border-white/30'
+          }`}
+        >
+          {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+        </span>
+      )}
       {hasSpecialSurface && (
         <>
           <div
@@ -619,6 +652,9 @@ export interface VaultCardListRowProps {
   onExportCard: (card: StoredCard) => void;
   onOpenPhotoArchive: (card: StoredCard) => void;
   onRecordInteraction?: (cardId: string) => void;
+  isSelectionMode?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (cardId: string) => void;
 }
 
 const VaultCardMobileListItemComponent: React.FC<VaultCardListRowProps> = ({
@@ -629,6 +665,9 @@ const VaultCardMobileListItemComponent: React.FC<VaultCardListRowProps> = ({
   onExportCard,
   onOpenPhotoArchive,
   onRecordInteraction,
+  isSelectionMode = false,
+  isSelected = false,
+  onToggleSelect,
 }) => {
   const { t } = useLocale();
   const displayName = (card.data.name || card.data.nameKr || t.common.cardFallback).trim();
@@ -663,15 +702,39 @@ const VaultCardMobileListItemComponent: React.FC<VaultCardListRowProps> = ({
   );
 
   return (
-    <div className="px-3 py-2.5 flex justify-between items-center gap-3 hover:bg-[var(--app-surface-subtle)] transition-colors relative">
+    <div
+      className={`px-3 py-2.5 flex justify-between items-center gap-3 transition-colors relative ${
+        isSelected ? 'bg-[var(--app-highlight)]/60' : 'hover:bg-[var(--app-surface-subtle)]'
+      }`}
+    >
+      {isSelectionMode && (
+        <button
+          type="button"
+          onClick={() => onToggleSelect?.(card.id)}
+          aria-label={isSelected ? '선택 해제' : '선택'}
+          className={`w-5 h-5 rounded-full border shrink-0 flex items-center justify-center cursor-pointer transition-colors ${
+            isSelected
+              ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-accent-fg)]'
+              : 'border-[var(--app-border)] bg-[var(--app-surface)]'
+          }`}
+        >
+          {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+        </button>
+      )}
       <div
         role="button"
         tabIndex={0}
-        onClick={() => onSelectCard(card)}
+        onClick={() =>
+          isSelectionMode && onToggleSelect ? onToggleSelect(card.id) : onSelectCard(card)
+        }
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onSelectCard(card);
+            if (isSelectionMode && onToggleSelect) {
+              onToggleSelect(card.id);
+            } else {
+              onSelectCard(card);
+            }
           }
         }}
         className="min-w-0 flex-1 cursor-pointer leading-tight space-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] rounded"
@@ -756,6 +819,9 @@ const VaultCardListRowComponent: React.FC<VaultCardListRowProps> = ({
   onExportCard,
   onOpenPhotoArchive,
   onRecordInteraction,
+  isSelectionMode = false,
+  isSelected = false,
+  onToggleSelect,
 }) => {
   const { t } = useLocale();
   const displayName = (card.data.name || card.data.nameKr || t.common.cardFallback).trim();
@@ -788,11 +854,27 @@ const VaultCardListRowComponent: React.FC<VaultCardListRowProps> = ({
 
   return (
     <tr
-      className="hover:bg-[var(--app-surface-subtle)] transition-colors cursor-pointer group"
-      onClick={() => onSelectCard(card)}
+      className={`transition-colors cursor-pointer group ${
+        isSelected ? 'bg-[var(--app-highlight)]/55' : 'hover:bg-[var(--app-surface-subtle)]'
+      }`}
+      onClick={() =>
+        isSelectionMode && onToggleSelect ? onToggleSelect(card.id) : onSelectCard(card)
+      }
     >
       <td className="py-2.5 px-3.5">
         <div className="flex items-center gap-2">
+          {isSelectionMode && (
+            <span
+              aria-hidden="true"
+              className={`w-4 h-4 rounded border shrink-0 flex items-center justify-center transition-colors ${
+                isSelected
+                  ? 'bg-[var(--app-accent)] border-[var(--app-accent)] text-[var(--app-accent-fg)]'
+                  : 'border-[var(--app-border)] bg-[var(--app-surface)]'
+              }`}
+            >
+              {isSelected && <Check className="w-2.5 h-2.5 stroke-[2.8]" />}
+            </span>
+          )}
           <span className="font-semibold text-[var(--app-text)] group-hover:underline underline-offset-2">
             {displayName}
           </span>

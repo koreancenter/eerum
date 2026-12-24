@@ -91,6 +91,9 @@ export type CardBackLayout = 'editorial_split' | 'centered_qr' | 'minimal_statem
 
 export type CardTypeScale = 'sm' | 'md' | 'lg';
 
+export type BgOverlayStrength = 'soft' | 'medium' | 'strong';
+export type BgTextTone = 'auto' | 'dark' | 'light';
+
 export interface CardFeatures {
   show_en_name?: boolean;       // Toggle English name subtext
   show_sub_org?: boolean;       // Toggle secondary company/foundation name
@@ -99,6 +102,8 @@ export interface CardFeatures {
   monogram_text?: string;       // Text monogram fallback (e.g. "PK" or "GP")
   custom_bg_color?: string;     // Optional custom HEX background color
   custom_bg_image?: string;     // Optional custom background image Data URL
+  bg_overlay_strength?: BgOverlayStrength; // Readability veil strength over background image
+  bg_text_tone?: BgTextTone;    // Text/scrim tone override over background image
   font_family?: CardFontId;     // Optional curated Korean/English typography preset
   accent_color?: string;        // Optional custom ink/accent HEX color (WCAG harmonized)
   name_scale?: CardTypeScale;   // Optional name typography scale (sm | md | lg)
@@ -124,6 +129,8 @@ export interface CardData {
   phoneRaw: string;
   whatsappUrl: string;
   linkedinUrl?: string;
+  instagramUrl?: string;
+  kakaoUrl?: string;
   email: string;
   website: string;
   websiteDisplay: string;

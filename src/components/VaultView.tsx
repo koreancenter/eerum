@@ -5,7 +5,13 @@ import {
   ArrowUpDown,
   ShieldAlert,
   Download,
+  Trash2,
+  FolderInput,
+  UserPlus,
+  FileSpreadsheet,
+  CheckSquare,
 } from 'lucide-react';
+import { downloadBatchVCard, downloadCsv } from '../utils/cardExporter';
 
 import { PhotoArchiveModal } from './PhotoArchiveModal';
 import {
@@ -105,6 +111,8 @@ interface VaultViewProps {
   ) => ReturnType<typeof mergeVaultCategories>;
   onSampleDeleteCategory?: (targetCategory: string) => ReturnType<typeof deleteVaultCategory>;
   onSampleResetCategories?: () => void;
+  onBulkDeleteCards?: (cardIds: string[]) => void;
+  onBulkMoveCategory?: (cardIds: string[], targetCategory: string) => void;
 }
 
 export const VaultView: React.FC<VaultViewProps> = ({
@@ -134,6 +142,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onSampleMergeCategories,
   onSampleDeleteCategory,
   onSampleResetCategories,
+  onBulkDeleteCards,
+  onBulkMoveCategory,
 }) => {
   const { locale, t } = useLocale();
   // Defensive filter: strictly isolate Vault cards from personal cards (`isMyCard: true` belongs exclusively to '내 명함')
@@ -293,6 +303,83 @@ export const VaultView: React.FC<VaultViewProps> = ({
   // Category Management Panel State
   const [isCategoryPanelOpen, setIsCategoryPanelOpen] = useState<boolean>(false);
   const [focusAddInPanel, setFocusAddInPanel] = useState<boolean>(false);
+
+  // Multi-Select Bulk Action State (minimal: hidden unless user toggles selection mode)
+  const [isSelectionMode, setIsSelectionMode] = useState<boolean>(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState<boolean>(false);
+  const [isBulkMoveOpen, setIsBulkMoveOpen] = useState<boolean>(false);
+  const bulkMoveRef = useRef<HTMLDivElement>(null);
+
+  // Prune removed card IDs whenever vault cards change
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(cards.map((c) => c.id));
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [cards]);
+
+  // Reset inline confirm & popover when selection changes or selection mode closes
+  useEffect(() => {
+    if (!isSelectionMode || selectedIds.size === 0) {
+      setConfirmBulkDelete(false);
+      setIsBulkMoveOpen(false);
+    }
+  }, [isSelectionMode, selectedIds.size]);
+
+  // Close bulk move popover on outside click
+  useEffect(() => {
+    if (!isBulkMoveOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (bulkMoveRef.current && !bulkMoveRef.current.contains(e.target as Node)) {
+        setIsBulkMoveOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isBulkMoveOpen]);
+
+  const handleExitSelectionMode = useCallback(() => {
+    setIsSelectionMode(false);
+    setSelectedIds(new Set());
+    setConfirmBulkDelete(false);
+    setIsBulkMoveOpen(false);
+  }, []);
+
+  const handleToggleSelectionMode = useCallback(() => {
+    setIsSelectionMode((prev) => {
+      if (prev) {
+        setSelectedIds(new Set());
+        setConfirmBulkDelete(false);
+        setIsBulkMoveOpen(false);
+        return false;
+      }
+      return true;
+    });
+  }, []);
+
+  const handleToggleSelectCard = useCallback((cardId: string) => {
+    setConfirmBulkDelete(false);
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardId)) {
+        next.delete(cardId);
+      } else {
+        next.add(cardId);
+      }
+      return next;
+    });
+  }, []);
 
   // Sync dynamic categories from storage and card changes (ephemeral in sample mode)
   useEffect(() => {
@@ -665,6 +752,11 @@ export const VaultView: React.FC<VaultViewProps> = ({
       if (isInlineAdding) {
         e.preventDefault();
         handleCancelInlineAdd();
+        return;
+      }
+      if (isSelectionMode) {
+        e.preventDefault();
+        handleExitSelectionMode();
       }
     };
     window.addEventListener('eerum:close-top-suboverlay', handleSubOverlayBack);
@@ -674,9 +766,28 @@ export const VaultView: React.FC<VaultViewProps> = ({
     isCategoryPanelOpen,
     isDuplicateModalOpen,
     isInlineAdding,
+    isSelectionMode,
     closeCategoryPanel,
     handleCancelInlineAdd,
+    handleExitSelectionMode,
   ]);
+
+  useEffect(() => {
+    if (!isSelectionMode) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isBulkMoveOpen) {
+          setIsBulkMoveOpen(false);
+        } else if (confirmBulkDelete) {
+          setConfirmBulkDelete(false);
+        } else {
+          handleExitSelectionMode();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isSelectionMode, isBulkMoveOpen, confirmBulkDelete, handleExitSelectionMode]);
 
   const handlePanelAddCategory = useCallback(
     (rawName: string) => {
@@ -869,37 +980,32 @@ export const VaultView: React.FC<VaultViewProps> = ({
         onCancelInlineAdd={handleCancelInlineAdd}
         onCommitInlineAdd={handleCommitInlineAdd}
         onTriggerToast={triggerToast}
+        isSelectionMode={isSelectionMode}
+        onToggleSelectionMode={handleToggleSelectionMode}
       />
 
-      {/* Non-Intrusive Local-First Backup Safety Nudge */}
+      {/* Non-Intrusive Single-Line Local-First Backup Reminder */}
       {showBackupNudge && onOpenBackup && (
         <aside
           aria-label={t.vault.backupNudgeAria}
-          className="w-full rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-[var(--app-shadow)] animate-in fade-in duration-200"
+          className="w-full rounded-xl bg-[var(--app-surface)] border border-[var(--app-border)] px-3 py-2 flex items-center justify-between gap-2 animate-in fade-in duration-200"
         >
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-xl bg-[var(--app-highlight)] text-[var(--app-highlight-fg)] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
-              <ShieldAlert className="w-3.5 h-3.5 stroke-[1.75]" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[var(--app-text)] leading-snug">
-                {lastBackupTimestamp
-                  ? t.vault.backupNudge30Days
-                  : t.vault.backupNudgeCards(effectiveTotalCardsCount)}
-              </p>
-              <p className="text-[11px] text-[var(--app-text-muted)] leading-snug mt-0.5">
-                {t.vault.backupNudgeSub}
-              </p>
-            </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+            <p className="text-[11.5px] font-medium text-[var(--app-text)] truncate">
+              {lastBackupTimestamp
+                ? t.vault.backupNudge30Days
+                : t.vault.backupNudgeCards(effectiveTotalCardsCount)}
+            </p>
           </div>
 
-          <div className="flex items-center justify-end gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => onOpenBackup('export')}
-              className="h-8 px-3 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap"
+              className="h-7 px-2.5 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer active:scale-95 whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5 stroke-[2]" />
+              <Download className="w-3 h-3 stroke-[2]" />
               <span>{t.vault.backupSaveBtn}</span>
             </button>
             <button
@@ -910,7 +1016,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
               }}
               aria-label={t.vault.backupDismissAria}
               title={t.vault.backupDismissTitle}
-              className="w-8 h-8 rounded-xl text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] inline-flex items-center justify-center cursor-pointer shrink-0"
+              className="w-7 h-7 rounded-lg text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] inline-flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5 stroke-[1.75]" />
             </button>
@@ -940,6 +1046,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
               onExportCard={handleExportCard}
               onOpenPhotoArchive={handleOpenPhotoArchive}
               onRecordInteraction={handleRecordInteraction}
+              isSelectionMode={isSelectionMode}
+              isSelected={selectedIds.has(card.id)}
+              onToggleSelect={handleToggleSelectCard}
             />
           ))}
         </div>
@@ -958,6 +1067,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
                 onExportCard={handleExportCard}
                 onOpenPhotoArchive={handleOpenPhotoArchive}
                 onRecordInteraction={handleRecordInteraction}
+                isSelectionMode={isSelectionMode}
+                isSelected={selectedIds.has(card.id)}
+                onToggleSelect={handleToggleSelectCard}
               />
             ))}
           </div>
@@ -1017,6 +1129,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
                     onExportCard={handleExportCard}
                     onOpenPhotoArchive={handleOpenPhotoArchive}
                     onRecordInteraction={handleRecordInteraction}
+                    isSelectionMode={isSelectionMode}
+                    isSelected={selectedIds.has(card.id)}
+                    onToggleSelect={handleToggleSelectCard}
                   />
                 ))}
               </tbody>
@@ -1057,12 +1172,218 @@ export const VaultView: React.FC<VaultViewProps> = ({
         }}
       />
 
+      {/* Minimal Floating Multi-Select Action Bar (only rendered in selection mode) */}
+      {isSelectionMode && (() => {
+        const isEn = locale === 'en';
+        const visibleIds = sortedCards.map((c) => c.id);
+        const allVisibleSelected =
+          visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+        const selectedCards = cards.filter((c) => selectedIds.has(c.id));
+        const selectedCount = selectedCards.length;
+        const hasSelection = selectedCount > 0;
+
+        const handleToggleAllVisible = () => {
+          setConfirmBulkDelete(false);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            if (allVisibleSelected) {
+              visibleIds.forEach((id) => next.delete(id));
+            } else {
+              visibleIds.forEach((id) => next.add(id));
+            }
+            return next;
+          });
+        };
+
+        const handleBulkExportVCard = () => {
+          if (!hasSelection) return;
+          const count = downloadBatchVCard(selectedCards);
+          if (count > 0) {
+            triggerToast(
+              isEn
+                ? `Exported ${count} contact${count > 1 ? 's' : ''} (.vcf).`
+                : `선택한 ${count}명의 연락처(.vcf)를 저장했습니다.`
+            );
+          }
+        };
+
+        const handleBulkExportCsv = () => {
+          if (!hasSelection) return;
+          const count = downloadCsv(selectedCards);
+          if (count > 0) {
+            triggerToast(
+              isEn
+                ? `Exported ${count} card${count > 1 ? 's' : ''} (.csv).`
+                : `선택한 ${count}장의 명함(.csv)을 내보냈습니다.`
+            );
+          }
+        };
+
+        const handleMoveToCategory = (cat: string) => {
+          if (!hasSelection) return;
+          onBulkMoveCategory?.(
+            selectedCards.map((c) => c.id),
+            cat
+          );
+          setIsBulkMoveOpen(false);
+          handleExitSelectionMode();
+        };
+
+        const handleConfirmDelete = () => {
+          if (!hasSelection) return;
+          onBulkDeleteCards?.(selectedCards.map((c) => c.id));
+          handleExitSelectionMode();
+        };
+
+        return (
+          <>
+            <div className="h-16 shrink-0" aria-hidden="true" />
+            <div
+              role="region"
+              aria-label={isEn ? 'Bulk card actions' : '명함 일괄 작업'}
+              className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-2xl rounded-2xl bg-[var(--app-surface)]/95 backdrop-blur-xl border border-[var(--app-border)] shadow-2xl px-2.5 sm:px-3.5 py-2 flex items-center justify-between gap-2 animate-in fade-in slide-in-from-bottom-2 duration-200"
+            >
+              {/* Left: Toggle all & selected count */}
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleToggleAllVisible}
+                  className="h-8 px-2 rounded-xl text-[11px] font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 stroke-[1.9]" />
+                  <span>
+                    {allVisibleSelected
+                      ? isEn
+                        ? 'Clear'
+                        : '해제'
+                      : isEn
+                        ? 'All'
+                        : '전체'}
+                  </span>
+                </button>
+                <span className="text-[11px] font-semibold tabular-nums text-[var(--app-text)] whitespace-nowrap">
+                  {isEn ? `${selectedCount} selected` : `${selectedCount}장 선택`}
+                </span>
+              </div>
+
+              {/* Right: Actions */}
+              {confirmBulkDelete ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="hidden sm:inline text-[11px] font-medium text-rose-500 whitespace-nowrap mr-0.5">
+                    {isEn ? 'Delete selected?' : '정말 삭제?'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDelete}
+                    className="h-8 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap active:scale-95 transition-all"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 stroke-[2]" />
+                    <span>{isEn ? 'Delete' : '삭제'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBulkDelete(false)}
+                    className="h-8 px-2.5 rounded-xl bg-[var(--app-surface-subtle)] hover:opacity-90 text-[var(--app-text)] text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    {isEn ? 'Cancel' : '취소'}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  {/* Category Move Popover */}
+                  {onBulkMoveCategory && (
+                    <div ref={bulkMoveRef} className="relative">
+                      <button
+                        type="button"
+                        disabled={!hasSelection}
+                        onClick={() => setIsBulkMoveOpen((prev) => !prev)}
+                        className="h-8 px-2 sm:px-2.5 rounded-xl text-[11px] font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                        title={isEn ? 'Move category' : '카테고리 이동'}
+                      >
+                        <FolderInput className="w-3.5 h-3.5 stroke-[1.8]" />
+                        <span className="hidden sm:inline">{isEn ? 'Move' : '이동'}</span>
+                      </button>
+                      {isBulkMoveOpen && (
+                        <div className="absolute bottom-full right-0 mb-2 min-w-[152px] max-h-56 overflow-y-auto rounded-xl bg-[var(--app-surface)] border border-[var(--app-border)] shadow-xl p-1 z-50 animate-in fade-in slide-in-from-bottom-1 duration-150">
+                          <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
+                            {isEn ? 'Move to' : '이동할 카테고리'}
+                          </div>
+                          {categories.map((cat) => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => handleMoveToCategory(cat)}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer transition-colors truncate"
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Selected vCard Export */}
+                  <button
+                    type="button"
+                    disabled={!hasSelection}
+                    onClick={handleBulkExportVCard}
+                    className="h-8 px-2 sm:px-2.5 rounded-xl text-[11px] font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                    title={isEn ? 'Export vCard (.vcf)' : '연락처 내보내기 (.vcf)'}
+                  >
+                    <UserPlus className="w-3.5 h-3.5 stroke-[1.8]" />
+                    <span className="hidden sm:inline">vCard</span>
+                  </button>
+
+                  {/* Selected CSV Export */}
+                  <button
+                    type="button"
+                    disabled={!hasSelection}
+                    onClick={handleBulkExportCsv}
+                    className="h-8 px-2 sm:px-2.5 rounded-xl text-[11px] font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                    title={isEn ? 'Export Excel CSV (.csv)' : '엑셀·CSV 내보내기 (.csv)'}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 stroke-[1.8]" />
+                    <span className="hidden sm:inline">CSV</span>
+                  </button>
+
+                  {/* Delete */}
+                  {onBulkDeleteCards && (
+                    <button
+                      type="button"
+                      disabled={!hasSelection}
+                      onClick={() => setConfirmBulkDelete(true)}
+                      className="h-8 px-2 sm:px-2.5 rounded-xl text-[11px] font-medium text-rose-500 hover:bg-rose-500/10 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors"
+                      title={isEn ? 'Delete selected' : '선택 삭제'}
+                    >
+                      <Trash2 className="w-3.5 h-3.5 stroke-[1.8]" />
+                      <span className="hidden sm:inline">{isEn ? 'Delete' : '삭제'}</span>
+                    </button>
+                  )}
+
+                  {/* Done / Exit */}
+                  <button
+                    type="button"
+                    onClick={handleExitSelectionMode}
+                    className="h-8 px-2.5 sm:px-3 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-[11px] font-semibold cursor-pointer whitespace-nowrap active:scale-95 transition-all ml-0.5"
+                  >
+                    {isEn ? 'Done' : '완료'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        );
+      })()}
+
       {/* Web Speech Voice Search & Mic Permission Toast Notification */}
       {localToast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium shadow-[var(--app-shadow)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-2 duration-200 flex items-center gap-2 pointer-events-none"
+          className={`fixed left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium shadow-[var(--app-shadow)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-2 duration-200 flex items-center gap-2 pointer-events-none ${
+            isSelectionMode ? 'bottom-20' : 'bottom-6'
+          }`}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 animate-ping" />
           <span>{localToast}</span>

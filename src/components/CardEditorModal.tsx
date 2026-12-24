@@ -249,6 +249,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         ? initialStoredThemePref.customBgColor
         : (activeCard.card_features?.custom_bg_color ?? ''),
     custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
+    bg_overlay_strength: activeCard.card_features?.bg_overlay_strength ?? 'medium',
+    bg_text_tone: activeCard.card_features?.bg_text_tone ?? 'auto',
     font_family: activeCard.card_features?.font_family ?? 'default',
     accent_color: activeCard.card_features?.accent_color ?? '',
     name_scale: activeCard.card_features?.name_scale ?? 'md',
@@ -448,6 +450,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
             ? storedThemePref.customBgColor
             : (safe.card_features?.custom_bg_color ?? ''),
         custom_bg_image: safe.card_features?.custom_bg_image ?? '',
+        bg_overlay_strength: safe.card_features?.bg_overlay_strength ?? 'medium',
+        bg_text_tone: safe.card_features?.bg_text_tone ?? 'auto',
         font_family: safe.card_features?.font_family ?? 'default',
         accent_color: safe.card_features?.accent_color ?? '',
         name_scale: safe.card_features?.name_scale ?? 'md',
@@ -616,6 +620,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         monogram_text: '',
         custom_bg_color: recentThemePref?.customBgColor ?? '',
         custom_bg_image: '',
+        bg_overlay_strength: 'medium',
+        bg_text_tone: 'auto',
         font_family: 'default',
         accent_color: '',
         name_scale: 'md',
@@ -662,6 +668,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         monogram_text: activeCard.card_features?.monogram_text ?? '',
         custom_bg_color: activeCard.card_features?.custom_bg_color ?? '',
         custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
+        bg_overlay_strength: activeCard.card_features?.bg_overlay_strength ?? 'medium',
+        bg_text_tone: activeCard.card_features?.bg_text_tone ?? 'auto',
         font_family: activeCard.card_features?.font_family ?? 'default',
         accent_color: activeCard.card_features?.accent_color ?? '',
         name_scale: activeCard.card_features?.name_scale ?? 'md',
@@ -1062,7 +1070,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
             </div>
 
             {/* Preview Stage */}
-            <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center p-4 sm:p-6 bg-[var(--app-surface-subtle)]">
+            <div className="flex-1 min-h-0 overflow-hidden flex flex-col items-center justify-center p-4 sm:p-6 bg-[var(--app-surface-subtle)]">
               <EditorPreviewPanel
                 isMobileModal={true}
                 creationMode={creationMode}

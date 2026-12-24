@@ -187,7 +187,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
         theme: wallpaperTheme,
         qrMode: qrType,
       });
-      onShowToast?.(t.modals.wallpaperSavedToast(wallpaperTheme));
+      onShowToast?.(t.modals.wallpaperSavedToast(wallpaperTheme === 'light' ? 'light' : 'dark'));
     } catch {
       onShowToast?.(t.modals.wallpaperFailedToast);
     } finally {

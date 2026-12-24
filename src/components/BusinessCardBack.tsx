@@ -1,7 +1,12 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import QRCode from 'qrcode';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
-import { resolveThemeStyles, normalizeHexColor, isVerticalLayout } from '../constants/templates';
+import {
+  resolveThemeStyles,
+  normalizeHexColor,
+  isVerticalLayout,
+  resolveBgImageReadability,
+} from '../constants/templates';
 import { ensureCardFontLoaded, getCardFontCssStack } from '../constants/cardFonts';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { SandboxedCardRenderer } from './SandboxedCardRenderer';
@@ -53,16 +58,27 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
     () => resolveThemeStyles(theme, customBgHex),
     [theme, customBgHex]
   );
+  const bgReadability = useMemo(
+    () => resolveBgImageReadability(card_features, themeStyles.isLight),
+    [card_features, themeStyles.isLight]
+  );
   const themeHarmony = useMemo(
     () =>
       deriveCardThemeHarmony(
-        customAccentHex || themeStyles.accent,
-        themeStyles.isLight,
-        themeStyles.canvasHex
+        customAccentHex || (customBgImage ? undefined : themeStyles.accent),
+        customBgImage ? bgReadability.effectiveIsLight : themeStyles.isLight,
+        customBgImage ? bgReadability.effectiveCanvasHex : themeStyles.canvasHex
       ),
-    [customAccentHex, themeStyles]
+    [customAccentHex, customBgImage, bgReadability, themeStyles]
   );
-  const isLight = themeStyles.isLight;
+  const effectiveCardVars = useMemo(
+    () =>
+      customBgImage
+        ? { ...themeHarmony.fallbackCssVars, ...themeHarmony.cssVars }
+        : themeHarmony.fallbackCssVars,
+    [customBgImage, themeHarmony]
+  );
+  const isLight = customBgImage ? bgReadability.effectiveIsLight : themeStyles.isLight;
   const hasSpecialSurface = Boolean(!customBgHex && !customBgImage && themeStyles.surfaceStyle);
   const isVerticalCard = isVerticalLayout(layout_type);
   const isPortrait = isVerticalCard || orientation === 'portrait';
@@ -232,9 +248,15 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
           : isPrintPreview
             ? 'p-4'
             : 'p-2.5 sm:p-5 md:p-8'
-      } ${themeStyles.cardBg} ${isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border} shadow-2xl`} transition-colors duration-300 font-sans ${customFontClass}`}
+      } ${themeStyles.cardBg} ${isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border} shadow-2xl`} transition-colors duration-300 font-sans ${customFontClass} ${
+        customBgImage
+          ? bgReadability.effectiveIsLight
+            ? 'card-bg-image-active card-bg-scrim-light'
+            : 'card-bg-image-active card-bg-scrim-dark'
+          : ''
+      }`}
       style={{
-        ...themeHarmony.fallbackCssVars,
+        ...effectiveCardVars,
         ...customFontStyle,
         backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
         aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
@@ -264,13 +286,12 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
             alt=""
             aria-hidden="true"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+            className={`absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${bgReadability.imgClassName}`}
           />
           <div
             aria-hidden="true"
-            className={`absolute inset-0 pointer-events-none ${
-              themeStyles.isLight ? 'bg-white/45' : 'bg-black/45'
-            }`}
+            className="absolute inset-0 pointer-events-none"
+            style={bgReadability.scrimStyle}
           />
         </>
       )}

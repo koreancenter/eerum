@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Maximize2, RefreshCw } from 'lucide-react';
 import { CardCreationMode, CardLayoutType, CardTheme, CardFeatures, CardData } from '../../types/card';
 import { isVerticalLayout, normalizeHexColor, resolveThemeStyles } from '../../constants/templates';
@@ -114,15 +114,66 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
     ? inlineCompact
       ? 'w-full max-w-[140px] aspect-[5/8]'
       : isMobileModal
-        ? 'w-full max-w-[230px] sm:max-w-[260px] aspect-[5/8]'
-        : 'w-full max-w-[280px] aspect-[5/8]'
+        ? 'w-[min(260px,100cqw,calc(100cqh*0.625))] aspect-[5/8]'
+        : 'w-[min(280px,100cqw,calc(100cqh*0.625))] aspect-[5/8]'
     : inlineCompact
       ? 'w-full max-w-[252px] aspect-[9/5]'
       : isMobileModal
-        ? 'w-full max-w-[340px] sm:max-w-[420px] aspect-[9/5]'
-        : 'w-full max-w-[480px] aspect-[9/5]';
+        ? 'w-[min(420px,100cqw,calc(100cqh*1.8))] aspect-[9/5]'
+        : 'w-[min(480px,100cqw,calc(100cqh*1.8))] aspect-[9/5]';
 
+  const stageRef = useRef<HTMLDivElement>(null);
   const previewCardRef = useRef<HTMLDivElement>(null);
+  const baseWidth = isVerticalCard ? 320 : 520;
+  const baseHeight = isVerticalCard ? 512 : (520 * 5) / 9;
+  const [renderedWidth, setRenderedWidth] = useState<number>(() =>
+    inlineCompact
+      ? isVerticalCard
+        ? 140
+        : 252
+      : isVerticalCard
+        ? 280
+        : 480
+  );
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const syncWidth = () => {
+      const nextWidth = el.clientWidth;
+      if (nextWidth > 0) {
+        setRenderedWidth((prev) => (Math.abs(prev - nextWidth) > 0.5 ? nextWidth : prev));
+      }
+    };
+    syncWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width;
+      if (width && width > 0) {
+        setRenderedWidth((prev) => (Math.abs(prev - width) > 0.5 ? width : prev));
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isVerticalCard, inlineCompact, isMobileModal]);
+
+  const cardScale = renderedWidth / baseWidth;
+
+  const renderScaledTemplateFace = (node: React.ReactNode) => (
+    <div className="relative w-full h-full overflow-hidden">
+      <div
+        className="absolute top-0 left-0 origin-top-left"
+        style={{
+          width: `${baseWidth}px`,
+          height: `${baseHeight}px`,
+          transform: `scale(${cardScale})`,
+        }}
+      >
+        {node}
+      </div>
+    </div>
+  );
+
   const isMetallicPreview = useMemo(() => {
     if (creationMode !== 'template') return false;
     if (normalizeHexColor(features.custom_bg_color) || features.custom_bg_image) return false;
@@ -143,6 +194,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
 
   const cardElement = (
     <div
+      ref={stageRef}
       className={`${cardStageWidthClass} flex-shrink-0 min-h-0 transition-transform duration-300 motion-reduce:transition-none relative [perspective:1200px] cursor-pointer group`}
       onClick={onFlipPreviewFace}
       onPointerMove={onTiltPointerMove}
@@ -166,8 +218,8 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
       >
         {/* Front Face */}
         <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
-          {creationMode === 'template' && (
-            <div className="w-full h-full flex items-center justify-center">
+          {creationMode === 'template' &&
+            renderScaledTemplateFace(
               <BusinessCardFront
                 data={cardDataForPreview}
                 theme={theme}
@@ -176,8 +228,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                 isPrintPreview={false}
                 hideBorder={true}
               />
-            </div>
-          )}
+            )}
 
           {creationMode === 'photo' && (
             frontImageUrl ? (
@@ -188,7 +239,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                 className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center">
+              renderScaledTemplateFace(
                 <BusinessCardFront
                   data={cardDataForPreview}
                   theme={theme}
@@ -197,7 +248,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                   isPrintPreview={false}
                   hideBorder={true}
                 />
-              </div>
+              )
             )
           )}
 
@@ -227,8 +278,8 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
 
         {/* Back Face */}
         <div className="absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] rounded-xl sm:rounded-2xl overflow-hidden bg-[var(--app-surface)] ring-1 ring-[var(--editor-control-border)] flex items-center justify-center">
-          {creationMode === 'template' && (
-            <div className="w-full h-full flex items-center justify-center">
+          {creationMode === 'template' &&
+            renderScaledTemplateFace(
               <BusinessCardBack
                 data={cardDataForPreview}
                 theme={theme}
@@ -237,8 +288,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                 isPrintPreview={false}
                 hideBorder={true}
               />
-            </div>
-          )}
+            )}
 
           {creationMode === 'photo' && (
             backImageUrl ? (
@@ -249,7 +299,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                 className="w-full h-full object-contain rounded-xl sm:rounded-2xl"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center">
+              renderScaledTemplateFace(
                 <BusinessCardBack
                   data={cardDataForPreview}
                   theme={theme}
@@ -258,7 +308,7 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                   isPrintPreview={false}
                   hideBorder={true}
                 />
-              </div>
+              )
             )
           )}
 
@@ -272,14 +322,16 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
                 />
               </div>
             ) : (
-              <BusinessCardBack
-                data={cardDataForPreview}
-                theme={theme}
-                layout_type={layoutType}
-                card_features={features}
-                isPrintPreview={false}
-                hideBorder={true}
-              />
+              renderScaledTemplateFace(
+                <BusinessCardBack
+                  data={cardDataForPreview}
+                  theme={theme}
+                  layout_type={layoutType}
+                  card_features={features}
+                  isPrintPreview={false}
+                  hideBorder={true}
+                />
+              )
             )
           )}
           <div
@@ -360,20 +412,20 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
     <div
       className={
         isMobileModal
-          ? 'w-full flex-1 flex flex-col items-center justify-center gap-5 p-3 sm:p-5 relative select-none'
-          : 'hidden lg:flex order-1 lg:order-2 col-span-12 lg:col-span-7 flex-shrink-0 min-h-0 flex-col items-center justify-center gap-6 bg-[var(--app-surface-subtle)] border-b lg:border-b-0 lg:border-l border-[var(--editor-divider)] px-8 py-8 lg:p-12 relative overflow-hidden select-none'
+          ? 'w-full h-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 p-3 sm:p-5 relative overflow-hidden select-none'
+          : 'hidden lg:flex order-1 lg:order-2 col-span-12 lg:col-span-7 h-full min-h-0 flex-col items-center justify-center gap-4 lg:gap-5 bg-[var(--app-surface-subtle)] border-b lg:border-b-0 lg:border-l border-[var(--editor-divider)] px-6 py-5 lg:px-10 lg:py-6 relative overflow-hidden select-none'
       }
     >
       {/* Subtle Ambient Gallery Illumination */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[var(--app-text)]/[0.025] via-transparent to-transparent" />
 
-      {/* Centered Card Stage */}
-      <div className="relative z-10 w-full flex flex-col items-center justify-center">
+      {/* Centered Card Stage (size-queried so tall vertical cards scale down instead of clipping) */}
+      <div className="relative z-10 w-full flex-1 min-h-0 [container-type:size] flex items-center justify-center">
         {cardElement}
       </div>
 
       {/* Minimal Front / Back Control & Quiet Metadata */}
-      <div className="relative z-10 flex flex-col items-center gap-2">
+      <div className="relative z-10 shrink-0 flex flex-col items-center gap-2">
         <div className="inline-flex items-center gap-1 rounded-full bg-[var(--app-surface)]/90 border border-[var(--editor-control-border)] p-1">
           {(['front', 'back'] as const).map((face) => {
             const active = previewFace === face;

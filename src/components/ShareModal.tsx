@@ -2,11 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import { CardData, CardFeatures, CardLayoutType, CardTheme } from '../types/card';
 import { downloadVCard, generateVCard } from '@/utils/cardExporter';
-import { downloadCardAsPng } from '@/utils/cardImageExporter';
+import { downloadCardAsPng, type CardExportFace } from '@/utils/cardImageExporter';
 import { shareOrCopyLink } from '@/utils/share';
 import {
   downloadLockscreenWallpaper,
   type LockscreenWallpaperTheme,
+  type LockscreenWallpaperLayout,
 } from '@/utils/lockscreenWallpaper';
 import {
   X,
@@ -77,10 +78,12 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [sharedCopied, setSharedCopied] = useState(false);
   const [qrType, setQrType] = useState<'url' | 'vcard'>('url');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [wallpaperTheme] = useState<LockscreenWallpaperTheme>('dark');
+  const [wallpaperTheme, setWallpaperTheme] = useState<LockscreenWallpaperTheme>('dark');
+  const [wallpaperLayout, setWallpaperLayout] = useState<LockscreenWallpaperLayout>('card_plate');
+  const [isWallpaperPanelOpen, setIsWallpaperPanelOpen] = useState(false);
   const [isSavingWallpaper, setIsSavingWallpaper] = useState(false);
   const [isPngMenuOpen, setIsPngMenuOpen] = useState(false);
-  const [exportingFace, setExportingFace] = useState<'front' | 'back' | null>(null);
+  const [exportingFace, setExportingFace] = useState<CardExportFace | null>(null);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
 
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
@@ -240,9 +243,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         data,
         cardUrl: resolvedUrl,
         theme: wallpaperTheme,
+        layout: wallpaperLayout,
         qrMode: qrType,
+        cardTheme: theme,
+        card_features,
       });
-      onShowToast?.(t.modals.wallpaperSavedToast(wallpaperTheme));
+      onShowToast?.(
+        isEn
+          ? 'Lockscreen wallpaper saved.'
+          : '잠금화면 배경화면을 저장했습니다.'
+      );
     } catch {
       onShowToast?.(t.modals.wallpaperFailedToast);
     } finally {
@@ -250,7 +260,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     }
   };
 
-  const handleSaveCardPng = async (face: 'front' | 'back') => {
+  const handleSaveCardPng = async (face: CardExportFace) => {
     if (exportingFace) return;
     setExportingFace(face);
     try {
@@ -266,10 +276,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         html_front,
         html_back,
       });
+      const faceLabel =
+        face === 'front'
+          ? isEn ? 'front' : '앞면'
+          : face === 'back'
+            ? isEn ? 'back' : '뒷면'
+            : isEn ? 'front & back' : '앞·뒷면 합성';
       onShowToast?.(
         isEn
-          ? `Saved ${face} card image (PNG).`
-          : `명함 ${face === 'front' ? '앞면' : '뒷면'} 이미지(PNG)를 저장했습니다.`
+          ? `Saved ${faceLabel} card image (PNG).`
+          : `명함 ${faceLabel} 이미지(PNG)를 저장했습니다.`
       );
     } catch (err) {
       console.error('Failed to export card PNG:', err);
@@ -565,41 +581,131 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
         {/* 4. Restrained borderless tools for isMyCard */}
         {isPngMenuOpen && (
-          <div className="w-full pt-3 mt-4 border-t border-[var(--app-border)] flex items-center justify-center gap-2 animate-in fade-in duration-150">
+          <div className="w-full pt-3 mt-4 border-t border-[var(--app-border)] grid grid-cols-3 gap-1.5 animate-in fade-in duration-150">
             <button
               type="button"
               disabled={exportingFace !== null}
               onClick={() => handleSaveCardPng('front')}
-              className="flex-1 h-9 px-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-xs font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+              className="h-9 px-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-[11.5px] font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
             >
-              <ImageDown className="w-3.5 h-3.5 stroke-[1.75]" />
+              <ImageDown className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
               <span>
                 {exportingFace === 'front'
-                  ? isEn ? 'Saving...' : '저장 중...'
-                  : isEn ? 'Front PNG' : '앞면 PNG'}
+                  ? isEn ? 'Saving' : '저장 중'
+                  : isEn ? 'Front' : '앞면'}
               </span>
             </button>
             <button
               type="button"
               disabled={exportingFace !== null}
               onClick={() => handleSaveCardPng('back')}
-              className="flex-1 h-9 px-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-xs font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+              className="h-9 px-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-[11.5px] font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
             >
-              <ImageDown className="w-3.5 h-3.5 stroke-[1.75]" />
+              <ImageDown className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
               <span>
                 {exportingFace === 'back'
-                  ? isEn ? 'Saving...' : '저장 중...'
-                  : isEn ? 'Back PNG' : '뒷면 PNG'}
+                  ? isEn ? 'Saving' : '저장 중'
+                  : isEn ? 'Back' : '뒷면'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={exportingFace !== null}
+              onClick={() => handleSaveCardPng('duo')}
+              className="h-9 px-2 rounded-xl border border-[var(--app-border)] bg-[var(--app-accent)] text-[var(--app-accent-fg)] hover:opacity-90 text-[11.5px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-opacity whitespace-nowrap"
+            >
+              <ImageDown className="w-3.5 h-3.5 stroke-[1.75] shrink-0" />
+              <span>
+                {exportingFace === 'duo'
+                  ? isEn ? 'Saving' : '저장 중'
+                  : isEn ? 'Duo' : '합성'}
               </span>
             </button>
           </div>
         )}
 
-        <div className={`w-full pt-4 ${isPngMenuOpen ? 'mt-3' : 'mt-5 border-t border-[var(--app-border)]'} flex flex-wrap items-center justify-center gap-x-4 gap-y-2`}>
+        {isWallpaperPanelOpen && (
+          <div className="w-full pt-3 mt-4 border-t border-[var(--app-border)] space-y-2.5 animate-in fade-in duration-150">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {(
+                [
+                  { id: 'dark', label: '다크', labelEn: 'Dark' },
+                  { id: 'light', label: '라이트', labelEn: 'Light' },
+                  { id: 'navy', label: '네이비', labelEn: 'Navy' },
+                  { id: 'forest', label: '포레스트', labelEn: 'Forest' },
+                  { id: 'match_card', label: '카드색', labelEn: 'Card' },
+                ] as { id: LockscreenWallpaperTheme; label: string; labelEn: string }[]
+              ).map((opt) => {
+                const selected = wallpaperTheme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setWallpaperTheme(opt.id)}
+                    className={`h-7 px-2.5 rounded-full border text-[11px] cursor-pointer transition-colors whitespace-nowrap ${
+                      selected
+                        ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-[var(--app-accent)] font-semibold'
+                        : 'bg-transparent border-[var(--app-border)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                    }`}
+                  >
+                    {isEn ? opt.labelEn : opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-2 p-0.5 rounded-lg bg-[var(--app-surface-subtle)] border border-[var(--app-border)]">
+                <button
+                  type="button"
+                  aria-pressed={wallpaperLayout === 'card_plate'}
+                  onClick={() => setWallpaperLayout('card_plate')}
+                  className={`h-7 px-2.5 rounded-md text-[11px] cursor-pointer transition-colors whitespace-nowrap ${
+                    wallpaperLayout === 'card_plate'
+                      ? 'bg-[var(--app-surface)] text-[var(--app-text)] font-semibold shadow-xs'
+                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                  }`}
+                >
+                  {isEn ? 'Framed' : '카드형'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={wallpaperLayout === 'minimal_float'}
+                  onClick={() => setWallpaperLayout('minimal_float')}
+                  className={`h-7 px-2.5 rounded-md text-[11px] cursor-pointer transition-colors whitespace-nowrap ${
+                    wallpaperLayout === 'minimal_float'
+                      ? 'bg-[var(--app-surface)] text-[var(--app-text)] font-semibold shadow-xs'
+                      : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                  }`}
+                >
+                  {isEn ? 'Minimal' : '미니멀'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSaveWallpaper}
+                disabled={isSavingWallpaper}
+                className="flex-1 h-8 px-3 rounded-lg bg-[var(--app-accent)] text-[var(--app-accent-fg)] hover:opacity-90 text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-opacity whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 stroke-[1.75]" />
+                <span>
+                  {isSavingWallpaper ? t.modals.generatingWallpaper : isEn ? 'Save Wallpaper' : '배경화면 저장'}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className={`w-full pt-4 ${isPngMenuOpen || isWallpaperPanelOpen ? 'mt-3' : 'mt-5 border-t border-[var(--app-border)]'} flex flex-wrap items-center justify-center gap-x-4 gap-y-2`}>
           <button
             type="button"
             aria-expanded={isPngMenuOpen}
-            onClick={() => setIsPngMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setIsPngMenuOpen((prev) => !prev);
+              setIsWallpaperPanelOpen(false);
+            }}
             className={`min-h-[36px] px-2 py-1 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
               isPngMenuOpen
                 ? 'text-[var(--app-text)]'
@@ -634,12 +740,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
           <button
             type="button"
-            onClick={handleSaveWallpaper}
-            disabled={isSavingWallpaper}
-            className="min-h-[36px] px-2 py-1 text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+            aria-expanded={isWallpaperPanelOpen}
+            onClick={() => {
+              setIsWallpaperPanelOpen((prev) => !prev);
+              setIsPngMenuOpen(false);
+            }}
+            className={`min-h-[36px] px-2 py-1 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isWallpaperPanelOpen
+                ? 'text-[var(--app-text)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
+            }`}
           >
             <Wallpaper className="w-3.5 h-3.5 stroke-[1.75]" />
-            <span>{isSavingWallpaper ? t.modals.generatingWallpaper : t.modals.saveWallpaper}</span>
+            <span>{t.modals.saveWallpaper}</span>
           </button>
 
           <button

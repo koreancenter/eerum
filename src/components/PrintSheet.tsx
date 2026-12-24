@@ -1,5 +1,6 @@
 import React from 'react';
-import { CardData, CardFeatures, CardLayoutType, PrintConfig } from '../types/card';
+import { CardData, CardFeatures, CardLayoutType, CardTheme, PrintConfig } from '../types/card';
+import { isVerticalLayout } from '../constants/templates';
 import { BusinessCardFront } from './BusinessCardFront';
 import { BusinessCardBack } from './BusinessCardBack';
 
@@ -8,6 +9,12 @@ interface PrintSheetProps {
   config: PrintConfig;
   card_features?: CardFeatures;
   layout_type?: CardLayoutType;
+  originalTheme?: CardTheme;
+  photoUrl?: string;
+  backPhotoUrl?: string;
+  isPhotoCard?: boolean;
+  html_front?: string;
+  html_back?: string;
 }
 
 export const PrintSheet: React.FC<PrintSheetProps> = ({
@@ -15,10 +22,23 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
   config,
   card_features,
   layout_type,
+  originalTheme,
+  photoUrl,
+  backPhotoUrl,
+  isPhotoCard,
+  html_front,
+  html_back,
 }) => {
   const isKr = config.size === 'kr-standard';
-  const widthMm = isKr ? '90mm' : '85mm';
-  const heightMm = isKr ? '50mm' : '55mm';
+  const isVertical = isVerticalLayout(layout_type);
+  const widthMm = isVertical ? (isKr ? '50mm' : '55mm') : (isKr ? '90mm' : '85mm');
+  const heightMm = isVertical ? (isKr ? '90mm' : '85mm') : (isKr ? '50mm' : '55mm');
+
+  // Preserve custom_bg_color unless the user explicitly chose a different paper finish in PrintModal
+  const themeOverridden = Boolean(originalTheme && config.theme !== originalTheme);
+  const effectiveFeatures: CardFeatures | undefined = themeOverridden
+    ? { ...card_features, custom_bg_color: '' }
+    : card_features;
 
   // Precision 0.5pt Registration Hairline Crop Marks
   const CropMarks = () => (
@@ -44,6 +64,33 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
     </div>
   );
 
+  const renderFront = () => (
+    <BusinessCardFront
+      data={data}
+      theme={config.theme}
+      card_features={effectiveFeatures}
+      layout_type={layout_type}
+      isPrintPreview={true}
+      hideBorder={true}
+      isPhotoCard={isPhotoCard}
+      photoUrl={photoUrl}
+      html_front={html_front}
+    />
+  );
+
+  const renderBack = () => (
+    <BusinessCardBack
+      data={data}
+      theme={config.theme}
+      card_features={effectiveFeatures}
+      layout_type={layout_type}
+      isPrintPreview={true}
+      hideBorder={true}
+      backPhotoUrl={backPhotoUrl}
+      html_back={html_back}
+    />
+  );
+
   return (
     <div id="print-sheet-portal" className="hidden print:block print:w-full print:m-0 print:p-0">
       {/* =========================================================
@@ -51,29 +98,23 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
           ========================================================= */}
       {config.layout === 'single-card' && (
         <>
-          {/* Page 1: Front */}
           <div className="print-page print-page-front break-after-page flex items-center justify-center min-h-screen">
-            <div 
+            <div
               className="relative print-card-box box-border"
               style={{ width: widthMm, height: heightMm }}
             >
               {config.showCropMarks && <CropMarks />}
-              <div className="w-full h-full overflow-hidden">
-                <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
-              </div>
+              <div className="w-full h-full overflow-hidden">{renderFront()}</div>
             </div>
           </div>
 
-          {/* Page 2: Back */}
           <div className="print-page print-page-back flex items-center justify-center min-h-screen">
-            <div 
+            <div
               className="relative print-card-box box-border"
               style={{ width: widthMm, height: heightMm }}
             >
               {config.showCropMarks && <CropMarks />}
-              <div className="w-full h-full overflow-hidden">
-                <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
-              </div>
+              <div className="w-full h-full overflow-hidden">{renderBack()}</div>
             </div>
           </div>
         </>
@@ -86,72 +127,65 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
         <div className="print-page min-h-screen flex flex-col items-center justify-center gap-8 p-8">
           <div className="text-center mb-2">
             <h1 className="text-sm font-bold text-neutral-900 uppercase tracking-widest">
-              {data.organization} — Official Identity Specification
+              {data.organization || data.organizationKr} — Identity Specification
             </h1>
             <p className="text-xs text-neutral-500">
-              {data.name} · {data.title} ({widthMm} × {heightMm})
+              {data.name} · {data.titleKr || data.title} ({widthMm} × {heightMm})
             </p>
           </div>
 
           <div className="flex items-center justify-center gap-8 flex-wrap">
-            {/* Front */}
-            <div 
+            <div
               className="relative print-card-box box-border"
               style={{ width: widthMm, height: heightMm }}
             >
               {config.showCropMarks && <CropMarks />}
-              <div className="w-full h-full overflow-hidden">
-                <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
-              </div>
+              <div className="w-full h-full overflow-hidden">{renderFront()}</div>
             </div>
 
-            {/* Back */}
-            <div 
+            <div
               className="relative print-card-box box-border"
               style={{ width: widthMm, height: heightMm }}
             >
               {config.showCropMarks && <CropMarks />}
-              <div className="w-full h-full overflow-hidden">
-                <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
-              </div>
+              <div className="w-full h-full overflow-hidden">{renderBack()}</div>
             </div>
           </div>
         </div>
       )}
 
       {/* =========================================================
-          MODE 3: A4 10-CARD MULTI-UP SHEET (Office & Home Printing)
-          2 columns x 5 rows standard layout on 210 x 297mm paper
-          Page 1: 10 Front cards
-          Page 2: 10 Back cards
+          MODE 3: A4 MULTI-UP SHEET (Office & Home Printing)
           ========================================================= */}
       {config.layout === 'a4-sheet' && (
         <>
-          {/* Page 1: 10 Front Cards Grid */}
           <div className="print-page print-page-front break-after-page flex flex-col items-center justify-center w-[210mm] min-h-[297mm] mx-auto p-0">
-            <div className="grid grid-cols-2 border border-neutral-300 divide-x divide-y divide-neutral-300">
-              {Array.from({ length: 10 }).map((_, idx) => (
-                <div 
+            <div
+              className={`grid ${isVertical ? 'grid-cols-3' : 'grid-cols-2'} border border-neutral-300 divide-x divide-y divide-neutral-300`}
+            >
+              {Array.from({ length: isVertical ? 9 : 10 }).map((_, idx) => (
+                <div
                   key={`front-${idx}`}
                   style={{ width: widthMm, height: heightMm }}
                   className="relative overflow-hidden print-card-box"
                 >
-                  <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
+                  {renderFront()}
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Page 2: 10 Back Cards Grid (Aligned for duplex printing) */}
           <div className="print-page print-page-back flex flex-col items-center justify-center w-[210mm] min-h-[297mm] mx-auto p-0">
-            <div className="grid grid-cols-2 border border-neutral-300 divide-x divide-y divide-neutral-300">
-              {Array.from({ length: 10 }).map((_, idx) => (
-                <div 
+            <div
+              className={`grid ${isVertical ? 'grid-cols-3' : 'grid-cols-2'} border border-neutral-300 divide-x divide-y divide-neutral-300`}
+            >
+              {Array.from({ length: isVertical ? 9 : 10 }).map((_, idx) => (
+                <div
                   key={`back-${idx}`}
                   style={{ width: widthMm, height: heightMm }}
                   className="relative overflow-hidden print-card-box"
                 >
-                  <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
+                  {renderBack()}
                 </div>
               ))}
             </div>

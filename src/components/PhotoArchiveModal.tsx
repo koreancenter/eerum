@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { StoredCard } from '../types/card';
 import {
+  AlertTriangle,
   Camera,
   Upload,
   X,
@@ -11,6 +12,7 @@ import {
   Link2,
   Check,
   Plus,
+  QrCode,
   UserPlus,
   ScanText,
   ShieldCheck,
@@ -39,6 +41,12 @@ import {
   addVaultCategory,
 } from '../utils/categories';
 import { ImportContactsModal } from './ImportContactsModal';
+import { CardScannerModal, type CardScanOutput } from './CardScannerModal';
+import { type DetectedQrPayload } from '../utils/cardQrScanner';
+import {
+  normalizeEmailForDuplicate,
+  normalizePhoneForDuplicate,
+} from '../utils/duplicateDetector';
 import { useLocale } from '../hooks/useLocale';
 
 export interface PhotoArchiveModalProps {
@@ -119,6 +127,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const [showRawOcrText, setShowRawOcrText] = useState(false);
   const [pendingOcrParsed, setPendingOcrParsed] = useState<ParsedCardFields | null>(null);
   const [ocrConflicts, setOcrConflicts] = useState<string[]>([]);
+  const [detectedQr, setDetectedQr] = useState<DetectedQrPayload | null>(null);
 
   // Shared Link Registration State (Link Mode)
   const [linkInput, setLinkInput] = useState('');
@@ -138,6 +147,17 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const activeSlotRef = useRef<'front' | 'back'>('front');
   const processingRef = useRef(false);
+  const [scannerState, setScannerState] = useState<{
+    isOpen: boolean;
+    side: 'front' | 'back';
+    initialFile: File | null;
+    initialMode: 'camera' | 'album';
+  }>({
+    isOpen: false,
+    side: 'front',
+    initialFile: null,
+    initialMode: 'camera',
+  });
 
   useEffect(() => {
     const sync = () => {
@@ -290,6 +310,31 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     setCategoryError(null);
     setIsAddingCategory(false);
   };
+
+  // Non-blocking pre-save duplicate contact detection against vault cards
+  const duplicateMatches = useMemo(() => {
+    const phoneKey = normalizePhoneForDuplicate(phone);
+    const emailKey = normalizeEmailForDuplicate(email);
+    if (!phoneKey && !emailKey) return [];
+    const matches: { card: StoredCard; reasons: ('phone' | 'email')[] }[] = [];
+    for (const c of existingCards || []) {
+      if (c.isMyCard || c.id === editingCard?.id) continue;
+      const reasons: ('phone' | 'email')[] = [];
+      if (phoneKey) {
+        const cP1 = normalizePhoneForDuplicate(c.data?.phone);
+        const cP2 = normalizePhoneForDuplicate(c.data?.phoneRaw);
+        if (cP1 === phoneKey || cP2 === phoneKey) reasons.push('phone');
+      }
+      if (emailKey) {
+        const cEmail = normalizeEmailForDuplicate(c.data?.email);
+        if (cEmail === emailKey) reasons.push('email');
+      }
+      if (reasons.length > 0) {
+        matches.push({ card: c, reasons });
+      }
+    }
+    return matches;
+  }, [existingCards, editingCard?.id, phone, email]);
 
   if (!isOpen) return null;
 
@@ -494,6 +539,7 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     setShowRawOcrText(false);
     setPendingOcrParsed(null);
     setOcrConflicts([]);
+    setDetectedQr(null);
   };
 
   const resetModalInputs = () => {
@@ -799,11 +845,160 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     }
   };
 
+  const handleScanComplete = (result: CardScanOutput) => {
+    if (scannerState.side === 'front') {
+      setFrontPhoto(result.dataUrl);
+      resetOcrStates();
+      setDetectedQr(result.detectedQr ?? null);
+    } else {
+      setBackPhoto(result.dataUrl);
+      if (result.detectedQr && result.detectedQr.kind !== 'text') {
+        setDetectedQr(result.detectedQr);
+      }
+    }
+  };
+
+  const handleApplyDetectedQr = () => {
+    if (!detectedQr || detectedQr.kind === 'text') return;
+    const f = detectedQr.fields;
+    let applied = 0;
+
+    const fill = (cur: string, val: string | undefined, setter: (v: string) => void) => {
+      if (!val || !val.trim() || cur.trim().length > 0) return false;
+      setter(val.trim());
+      applied += 1;
+      return true;
+    };
+
+    fill(name, f.name, setName);
+    fill(companyAndNote, f.organization, setCompanyAndNote);
+    fill(jobTitle, f.title, setJobTitle);
+    fill(phone, f.phone, setPhone);
+    fill(email, f.email, setEmail);
+    fill(website, f.website, setWebsite);
+    const filledAddr = fill(address, f.address, setAddress);
+    if (filledAddr) setShowSecondaryFields(true);
+
+    setDetectedQr(null);
+    setOcrMessage(
+      applied > 0
+        ? isEn
+          ? `${applied} fields filled from QR code. Please review before saving.`
+          : `QR 정보로 ${applied}개 항목이 자동 입력되었습니다.`
+        : isEn
+          ? 'No empty fields left to fill from QR code.'
+          : '비어 있는 항목이 없어 기존 입력값을 유지했습니다.'
+    );
+  };
+
+  const handleBatchScanComplete = (items: CardScanOutput[]) => {
+    if (!items.length) return;
+    const now = new Date().toISOString().split('T')[0];
+    const baseTs = Date.now();
+    const builtCards: StoredCard[] = items.map((item, idx) => {
+      const f = item.detectedQr?.fields;
+      const cleanName = f?.name?.trim() || (isEn ? `Scanned Card ${idx + 1}` : `스캔 명함 ${idx + 1}`);
+      const cleanPhone = f?.phone?.trim() || '';
+      const rawPhone = cleanPhone.replace(/[^0-9+]/g, '');
+      const cleanEmail = f?.email?.trim() || '';
+      const cleanOrg = f?.organization?.trim() || '';
+      const cleanTitle = f?.title?.trim() || '';
+      const cleanWebsite = f?.website?.trim() ? sanitizeExternalUrl(f.website) || f.website.trim() : '';
+      const cleanWebsiteDisplay = cleanWebsite
+        ? cleanWebsite.replace(/^https?:\/\//i, '').replace(/\/$/, '')
+        : '';
+      const cleanAddr = f?.address?.trim() || '';
+
+      return sanitizeCardForVault({
+        id: `photo-card-${baseTs}-${idx}`,
+        isMyCard: false,
+        isPhotoCard: true,
+        creation_mode: 'photo',
+        category,
+        theme: 'sumi_ink',
+        layout_type: 'editorial_minimal',
+        card_features: {
+          show_en_name: false,
+          show_sub_org: Boolean(cleanOrg),
+          show_address: Boolean(cleanAddr),
+          monogram_text: '',
+        },
+        createdAt: now,
+        notes: isEn ? 'Batch scanned physical card' : '연속 스캔 실물 명함',
+        scannedImage: item.dataUrl,
+        front_image_url: item.dataUrl,
+        photo_url: item.dataUrl,
+        details: {
+          en_name: '',
+          sub_org: '',
+          address: cleanAddr,
+          address_en: '',
+          slogan: '',
+          show_address: Boolean(cleanAddr),
+          show_en_name: false,
+        },
+        data: {
+          name: cleanName,
+          nameEn: '',
+          nameKr: '',
+          title: '',
+          titleKr: cleanTitle,
+          organization: '',
+          organizationKr: cleanOrg,
+          subOrg: '',
+          phone: cleanPhone,
+          phoneRaw: rawPhone,
+          whatsappUrl: rawPhone ? `https://wa.me/${rawPhone.replace(/^\+/, '')}` : '',
+          email: cleanEmail,
+          website: cleanWebsite,
+          websiteDisplay: cleanWebsiteDisplay,
+          addressLines: cleanAddr ? [cleanAddr] : [],
+          addressKr: cleanAddr,
+          address_en: '',
+          details: {
+            en_name: '',
+            sub_org: '',
+            address: cleanAddr,
+            address_en: '',
+            slogan: '',
+            show_address: Boolean(cleanAddr),
+            show_en_name: false,
+          },
+          googleMapsUrl: '',
+          naverMapsUrl: '',
+        },
+      });
+    });
+
+    if (onImportCards) {
+      onImportCards(builtCards);
+    } else if (onSaveCard) {
+      builtCards.forEach((c) => onSaveCard(c));
+    }
+
+    showToast?.(
+      isEn
+        ? `Saved ${builtCards.length} scanned cards to vault.`
+        : `${builtCards.length}장의 명함을 보관함에 저장했습니다.`
+    );
+    resetModalInputs();
+    onClose();
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     // Reset input value so re-capturing or re-selecting the same photo always fires onChange
     e.target.value = '';
     if (!file || isProcessing || processingRef.current) return;
+    if (file.type.startsWith('image/')) {
+      setScannerState({
+        isOpen: true,
+        side: activeSlotRef.current,
+        initialFile: file,
+        initialMode: 'album',
+      });
+      return;
+    }
     void processImageToCardRatio(file, activeSlotRef.current);
   };
 
@@ -811,8 +1006,13 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
     if (isProcessing || processingRef.current) return;
     activeSlotRef.current = slot;
     setActiveSlot(slot);
-    if (useCamera && cameraInputRef.current) {
-      cameraInputRef.current.click();
+    if (useCamera) {
+      setScannerState({
+        isOpen: true,
+        side: slot,
+        initialFile: null,
+        initialMode: 'camera',
+      });
     } else if (fileInputRef.current) {
       fileInputRef.current.click();
     }
@@ -1347,16 +1547,16 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
                       <img
                         src={frontPhoto}
                         alt={isEn ? 'Card front' : '명함 앞면'}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                       <button
                         type="button"
                         disabled={isProcessing}
-                        onClick={() => triggerUpload('front')}
+                        onClick={() => triggerUpload('front', true)}
                         className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 disabled:pointer-events-none transition-opacity flex items-center justify-center gap-1.5 text-white font-medium cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" />
-                        <span>{isEn ? 'Change' : '변경'}</span>
+                        <span>{isEn ? 'Rescan / Change' : '재스캔 · 변경'}</span>
                       </button>
                     </div>
                   ) : (
@@ -1412,16 +1612,16 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
                       <img
                         src={backPhoto}
                         alt={isEn ? 'Card back' : '명함 뒷면'}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                       <button
                         type="button"
                         disabled={isProcessing}
-                        onClick={() => triggerUpload('back')}
+                        onClick={() => triggerUpload('back', true)}
                         className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 disabled:pointer-events-none transition-opacity flex items-center justify-center gap-1.5 text-white font-medium cursor-pointer"
                       >
                         <RefreshCw className="w-3.5 h-3.5 stroke-[1.5]" />
-                        <span>{isEn ? 'Change' : '변경'}</span>
+                        <span>{isEn ? 'Rescan / Change' : '재스캔 · 변경'}</span>
                       </button>
                     </div>
                   ) : (
@@ -1452,6 +1652,24 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
 
             {frontPhoto && (
               <div className="space-y-2.5 pt-1">
+                {detectedQr && detectedQr.kind !== 'text' && (
+                  <button
+                    type="button"
+                    onClick={handleApplyDetectedQr}
+                    className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {detectedQr.kind === 'url'
+                        ? isEn
+                          ? 'Fill Website from QR'
+                          : 'QR 링크 자동 채우기'
+                        : isEn
+                          ? 'Fill Contact from QR'
+                          : 'QR 정보 채우기'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRunLocalOcr}
@@ -2069,6 +2287,34 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         </div>
       )}
 
+      {/* Non-blocking Duplicate Contact Warning */}
+      {(isEditMode || registerMode === 'photo') && duplicateMatches.length > 0 && (
+        <div className="px-6 sm:px-7 py-2.5 border-t border-amber-500/30 bg-amber-500/[0.08] flex items-start gap-2 shrink-0">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">
+            {isEn
+              ? `Similar contact already in vault: ${duplicateMatches
+                  .slice(0, 2)
+                  .map(
+                    (m) =>
+                      `${m.card.data.name} (${m.reasons
+                        .map((r) => (r === 'phone' ? 'phone' : 'email'))
+                        .join('/')})`
+                  )
+                  .join(', ')}${duplicateMatches.length > 2 ? ` +${duplicateMatches.length - 2}` : ''}.`
+              : `중복 의심 명함이 있습니다: ${duplicateMatches
+                  .slice(0, 2)
+                  .map(
+                    (m) =>
+                      `${m.card.data.name} (${m.reasons
+                        .map((r) => (r === 'phone' ? '전화번호' : '이메일'))
+                        .join('·')})`
+                  )
+                  .join(', ')}${duplicateMatches.length > 2 ? ` 외 ${duplicateMatches.length - 2}건` : ''}. 저장해도 계속 진행됩니다.`}
+          </p>
+        </div>
+      )}
+
       {/* Minimalist Modal Footer */}
       {(isEditMode || registerMode !== 'contacts') && (
         <div className="px-6 sm:px-7 py-4 border-t border-[var(--app-border)] flex items-center justify-between gap-2.5 shrink-0 bg-[var(--app-bg)]">
@@ -2125,6 +2371,32 @@ export const PhotoArchiveModal: React.FC<PhotoArchiveModalProps> = ({
         </div>
       )}
       </div>
+
+      <CardScannerModal
+        isOpen={scannerState.isOpen}
+        side={scannerState.side}
+        initialFile={scannerState.initialFile}
+        initialMode={scannerState.initialMode}
+        allowContinuousBack={true}
+        allowBatchScan={!isEditMode}
+        onBatchComplete={!isEditMode ? handleBatchScanComplete : undefined}
+        onSaveSide={(savedSide, result) => {
+          if (savedSide === 'front') {
+            setFrontPhoto(result.dataUrl);
+            resetOcrStates();
+            setDetectedQr(result.detectedQr ?? null);
+          } else {
+            setBackPhoto(result.dataUrl);
+            if (result.detectedQr && result.detectedQr.kind !== 'text') {
+              setDetectedQr(result.detectedQr);
+            }
+          }
+        }}
+        onClose={() =>
+          setScannerState((prev) => ({ ...prev, isOpen: false, initialFile: null }))
+        }
+        onComplete={handleScanComplete}
+      />
     </div>
   );
 

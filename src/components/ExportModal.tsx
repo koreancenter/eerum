@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CardData, CardFeatures, CardLayoutType, CardTheme } from '../types/card';
 import { generateStandaloneHtml } from '@/utils/cardExporter';
-import { downloadCardAsPng } from '@/utils/cardImageExporter';
+import { downloadCardAsPng, type CardExportFace } from '@/utils/cardImageExporter';
 import { X, Copy, Download, Check, ArrowLeft, Mail, ImageDown } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
 
@@ -45,7 +45,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const { isEn, t } = useLocale();
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState<'deploy' | 'code'>('deploy');
-  const [exportingFace, setExportingFace] = useState<'front' | 'back' | null>(null);
+  const [exportingFace, setExportingFace] = useState<CardExportFace | null>(null);
 
   if (!isOpen) return null;
 
@@ -75,7 +75,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const handleSaveCardPng = async (face: 'front' | 'back') => {
+  const handleSaveCardPng = async (face: CardExportFace) => {
     if (exportingFace) return;
     setExportingFace(face);
     try {
@@ -91,10 +91,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         html_front,
         html_back,
       });
+      const faceLabel =
+        face === 'front'
+          ? isEn ? 'front' : '앞면'
+          : face === 'back'
+            ? isEn ? 'back' : '뒷면'
+            : isEn ? 'front & back' : '앞·뒷면 합성';
       onShowToast?.(
         isEn
-          ? `Saved ${face} card image (PNG).`
-          : `명함 ${face === 'front' ? '앞면' : '뒷면'} 이미지(PNG)를 저장했습니다.`
+          ? `Saved ${faceLabel} card image (PNG).`
+          : `명함 ${faceLabel} 이미지(PNG)를 저장했습니다.`
       );
     } catch (err) {
       console.error('Failed to export card PNG:', err);
@@ -243,33 +249,46 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
               <div className="pt-3.5 space-y-2">
                 <div className="flex items-center justify-between text-[11px] text-[var(--app-text-muted)]">
-                  <span>{isEn ? 'High-Res Card Image (3x PNG)' : '고해상도 명함 이미지 (3배 PNG)'}</span>
+                  <span>{isEn ? 'High-Res Card Image (PNG)' : '고해상도 명함 이미지 (PNG)'}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     disabled={exportingFace !== null}
                     onClick={() => handleSaveCardPng('front')}
-                    className="h-9 px-3 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="h-9 px-2 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
                   >
                     <ImageDown className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
                     <span>
                       {exportingFace === 'front'
-                        ? isEn ? 'Saving...' : '저장 중...'
-                        : isEn ? 'Front PNG' : '앞면 PNG'}
+                        ? isEn ? 'Saving' : '저장 중'
+                        : isEn ? 'Front' : '앞면'}
                     </span>
                   </button>
                   <button
                     type="button"
                     disabled={exportingFace !== null}
                     onClick={() => handleSaveCardPng('back')}
-                    className="h-9 px-3 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                    className="h-9 px-2 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
                   >
                     <ImageDown className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
                     <span>
                       {exportingFace === 'back'
-                        ? isEn ? 'Saving...' : '저장 중...'
-                        : isEn ? 'Back PNG' : '뒷면 PNG'}
+                        ? isEn ? 'Saving' : '저장 중'
+                        : isEn ? 'Back' : '뒷면'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingFace !== null}
+                    onClick={() => handleSaveCardPng('duo')}
+                    className="h-9 px-2 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 transition-opacity whitespace-nowrap"
+                  >
+                    <ImageDown className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {exportingFace === 'duo'
+                        ? isEn ? 'Saving' : '저장 중'
+                        : isEn ? 'Duo' : '합성'}
                     </span>
                   </button>
                 </div>

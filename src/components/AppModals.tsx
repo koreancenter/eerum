@@ -277,6 +277,12 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isSubModal={modals.isFromShare}
             card_features={activeCard.card_features}
             layout_type={activeCard.layout_type}
+            originalTheme={activeCard.theme}
+            photoUrl={activeCard.photo_url || activeCard.front_image_url || activeCard.scannedImage}
+            backPhotoUrl={activeCard.back_photo_url || activeCard.back_image_url || activeCard.scannedImageBack}
+            isPhotoCard={Boolean(activeCard.isPhotoCard || activeCard.creation_mode === 'photo')}
+            html_front={activeCard.html_front}
+            html_back={activeCard.html_back}
           />
         )}
 

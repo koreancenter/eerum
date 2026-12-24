@@ -951,6 +951,56 @@ export function useCardVault({
     [cards, myCards, selectedMyCardId, selectedVaultCardId, showToast]
   );
 
+  const handleBulkDeleteCards = useCallback(
+    (cardIds: string[]) => {
+      if (!cardIds || cardIds.length === 0) return;
+      const idSet = new Set(cardIds);
+      const targets = cards.filter((c) => idSet.has(c.id) && !c.isMyCard);
+      if (targets.length === 0) return;
+
+      targets.forEach((c) => removeCardThemePreference(c.id));
+      const deleteIds = new Set(targets.map((c) => c.id));
+      setCards((prev) => prev.filter((c) => !deleteIds.has(c.id)));
+      if (selectedVaultCardId && deleteIds.has(selectedVaultCardId)) {
+        setSelectedVaultCardId(null);
+      }
+      showToast(
+        getCurrentLocale() === 'en'
+          ? `Deleted ${targets.length} card${targets.length > 1 ? 's' : ''}.`
+          : `${targets.length}장의 명함을 삭제했습니다.`
+      );
+    },
+    [cards, selectedVaultCardId, showToast]
+  );
+
+  const handleBulkMoveCategory = useCallback(
+    (cardIds: string[], targetCategory: string) => {
+      if (!cardIds || cardIds.length === 0 || !targetCategory.trim()) return;
+      const cleanCategory = targetCategory.trim();
+      const idSet = new Set(cardIds);
+      const targets = cards.filter((c) => idSet.has(c.id) && !c.isMyCard);
+      if (targets.length === 0) return;
+
+      const moveIds = new Set(targets.map((c) => c.id));
+      const nowIso = new Date().toISOString();
+
+      setCards((prev) =>
+        prev.map((c) =>
+          moveIds.has(c.id) && !c.isMyCard
+            ? { ...c, category: cleanCategory, updatedAt: nowIso }
+            : c
+        )
+      );
+
+      showToast(
+        getCurrentLocale() === 'en'
+          ? `Moved ${targets.length} card${targets.length > 1 ? 's' : ''} to ${cleanCategory}.`
+          : `${targets.length}장의 명함을 '${cleanCategory}'(으)로 이동했습니다.`
+      );
+    },
+    [cards, showToast]
+  );
+
   const handleRenameCategory = useCallback(
     (oldName: string, newName: string) => {
       const affectedCount = cards.filter((c) => c.category === oldName).length;
@@ -1243,6 +1293,8 @@ export function useCardVault({
     handleConfirmReset,
     handleRequestDeleteCard,
     handleDeleteCard,
+    handleBulkDeleteCards,
+    handleBulkMoveCategory,
     handleRenameCategory,
     handleMergeCategories,
     handleDeleteCategory,

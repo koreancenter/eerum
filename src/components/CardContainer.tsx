@@ -1,7 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
-import { resolveThemeStyles, normalizeHexColor, isVerticalLayout } from '../constants/templates';
+import {
+  resolveThemeStyles,
+  normalizeHexColor,
+  isVerticalLayout,
+  resolveBgImageReadability,
+} from '../constants/templates';
 import { getSpecialSurfaceTheme } from '../constants/cardSurfaceThemes';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { useCardTilt } from '../hooks/useCardTilt';
@@ -441,14 +446,19 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     () => resolveThemeStyles(theme, card_features?.custom_bg_color),
     [theme, card_features?.custom_bg_color]
   );
+  const hasBgImage = Boolean((card_features?.custom_bg_image || '').trim());
+  const bgReadability = useMemo(
+    () => resolveBgImageReadability(card_features, themeStyles.isLight),
+    [card_features, themeStyles.isLight]
+  );
   const themeHarmony = useMemo(
     () =>
       deriveCardThemeHarmony(
-        customAccentHex || themeStyles.accent,
-        themeStyles.isLight,
-        themeStyles.canvasHex
+        customAccentHex || (hasBgImage ? undefined : themeStyles.accent),
+        hasBgImage ? bgReadability.effectiveIsLight : themeStyles.isLight,
+        hasBgImage ? bgReadability.effectiveCanvasHex : themeStyles.canvasHex
       ),
-    [customAccentHex, themeStyles]
+    [customAccentHex, hasBgImage, bgReadability, themeStyles]
   );
 
   const { onTiltPointerMove, onTiltPointerLeave } = useCardTilt({
