@@ -1,7 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Maximize2, RefreshCw } from 'lucide-react';
 import { CardCreationMode, CardLayoutType, CardTheme, CardFeatures, CardData } from '../../types/card';
-import { isVerticalLayout } from '../../constants/templates';
+import { isVerticalLayout, normalizeHexColor, resolveThemeStyles } from '../../constants/templates';
+import { getSpecialSurfaceTheme } from '../../constants/cardSurfaceThemes';
+import { useCardTilt } from '../../hooks/useCardTilt';
 import { BusinessCardFront } from '../BusinessCardFront';
 import { BusinessCardBack } from '../BusinessCardBack';
 import { SandboxedCardRenderer } from '../SandboxedCardRenderer';
@@ -120,10 +122,31 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
         ? 'w-full max-w-[340px] sm:max-w-[420px] aspect-[9/5]'
         : 'w-full max-w-[480px] aspect-[9/5]';
 
+  const previewCardRef = useRef<HTMLDivElement>(null);
+  const isMetallicPreview = useMemo(() => {
+    if (creationMode !== 'template') return false;
+    if (normalizeHexColor(features.custom_bg_color) || features.custom_bg_image) return false;
+    return getSpecialSurfaceTheme(theme)?.category === 'metallic';
+  }, [creationMode, theme, features.custom_bg_color, features.custom_bg_image]);
+  const isLightPreview = useMemo(
+    () => resolveThemeStyles(theme, features.custom_bg_color).isLight,
+    [theme, features.custom_bg_color]
+  );
+
+  const { onTiltPointerMove, onTiltPointerLeave } = useCardTilt({
+    targetRef: previewCardRef,
+    isFlipped: previewFace === 'back',
+    isMetallic: isMetallicPreview,
+    isLight: isLightPreview,
+    disabled: inlineCompact,
+  });
+
   const cardElement = (
     <div
       className={`${cardStageWidthClass} flex-shrink-0 min-h-0 transition-transform duration-300 motion-reduce:transition-none relative [perspective:1200px] cursor-pointer group`}
       onClick={onFlipPreviewFace}
+      onPointerMove={onTiltPointerMove}
+      onPointerLeave={onTiltPointerLeave}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -136,7 +159,8 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
       title={isEn ? 'Click to flip card' : '클릭하여 면 전환'}
     >
       <div
-        className={`w-full h-full relative rounded-xl sm:rounded-2xl transition-transform duration-500 ease-out motion-reduce:transition-none [transform-style:preserve-3d] group-hover:scale-[1.01] shadow-[var(--app-shadow)] ring-1 ring-[var(--editor-control-border)] ${
+        ref={previewCardRef}
+        className={`w-full h-full relative rounded-xl sm:rounded-2xl will-change-transform transition-transform duration-500 ease-out motion-reduce:transition-none [transform-style:preserve-3d] shadow-[var(--app-shadow)] ring-1 ring-[var(--editor-control-border)] ${
           previewFace === 'back' ? '[transform:rotateY(180deg)]' : '[transform:rotateY(0deg)]'
         }`}
       >
@@ -194,6 +218,11 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
               </div>
             )
           )}
+          <div
+            aria-hidden="true"
+            data-surface-metallic={isMetallicPreview ? 'true' : 'false'}
+            className="card-glare-overlay absolute inset-0 z-20 pointer-events-none rounded-xl sm:rounded-2xl"
+          />
         </div>
 
         {/* Back Face */}
@@ -253,6 +282,11 @@ export const EditorPreviewPanel: React.FC<EditorPreviewPanelProps> = ({
               />
             )
           )}
+          <div
+            aria-hidden="true"
+            data-surface-metallic={isMetallicPreview ? 'true' : 'false'}
+            className="card-glare-overlay absolute inset-0 z-20 pointer-events-none rounded-xl sm:rounded-2xl"
+          />
         </div>
       </div>
     </div>

@@ -53,6 +53,9 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
   const isVerticalCard = isVerticalLayout(layout_type);
   const isPortrait = isVerticalCard || orientation === 'portrait';
   const customBgHex = normalizeHexColor(card_features?.custom_bg_color) || undefined;
+  const customAccentHex = normalizeHexColor(card_features?.accent_color) || undefined;
+  const nameScale = card_features?.name_scale || 'md';
+  const bodyScale = card_features?.body_scale || 'md';
   const customBgImage = useMemo(
     () => sanitizeSafeImageSrc(card_features?.custom_bg_image, { allowSvgDataUri: true }),
     [card_features?.custom_bg_image]
@@ -66,9 +69,74 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
     [theme, customBgHex]
   );
   const themeHarmony = useMemo(
-    () => deriveCardThemeHarmony(themeStyles.accent, themeStyles.isLight, themeStyles.canvasHex),
-    [themeStyles]
+    () =>
+      deriveCardThemeHarmony(
+        customAccentHex || themeStyles.accent,
+        themeStyles.isLight,
+        themeStyles.canvasHex
+      ),
+    [customAccentHex, themeStyles]
   );
+
+  const scaledNameLandscape =
+    nameScale === 'sm'
+      ? isPrintPreview
+        ? 'text-[19px] sm:text-[21px]'
+        : 'text-[17px] sm:text-[25px] md:text-[26px]'
+      : nameScale === 'lg'
+        ? isPrintPreview
+          ? 'text-[25px] sm:text-[27px]'
+          : 'text-[22px] sm:text-[33px] md:text-[35px]'
+        : isPrintPreview
+          ? 'text-[22px] sm:text-[24px]'
+          : 'text-[19px] sm:text-[29px] md:text-[30px]';
+
+  const scaledNameEditorial =
+    nameScale === 'sm'
+      ? isPortrait
+        ? 'text-[21px] sm:text-[25px]'
+        : isPrintPreview
+          ? 'text-[17px] sm:text-[19px]'
+          : 'text-[17px] sm:text-[21px] md:text-[24px]'
+      : nameScale === 'lg'
+        ? isPortrait
+          ? 'text-[27px] sm:text-[33px]'
+          : isPrintPreview
+            ? 'text-[22px] sm:text-[25px]'
+            : 'text-[22px] sm:text-[28px] md:text-[33px]'
+        : isPortrait
+          ? 'text-[24px] sm:text-[29px]'
+          : isPrintPreview
+            ? 'text-[19px] sm:text-[22px]'
+            : 'text-[19px] sm:text-2xl md:text-[28px]';
+
+  const scaledNameVerticalAtelier =
+    nameScale === 'sm'
+      ? 'text-[25px] sm:text-[27px]'
+      : nameScale === 'lg'
+        ? 'text-[33px] sm:text-[36px]'
+        : 'text-[29px] sm:text-[31px]';
+
+  const scaledNameSerenity =
+    nameScale === 'sm'
+      ? 'text-[21px] sm:text-[25px]'
+      : nameScale === 'lg'
+        ? 'text-[28px] sm:text-[34px]'
+        : 'text-[24px] sm:text-[29px]';
+
+  const scaledBodyText =
+    bodyScale === 'sm'
+      ? 'text-[8px] sm:text-[9.5px]'
+      : bodyScale === 'lg'
+        ? 'text-[10px] sm:text-[12px]'
+        : 'text-[9px] sm:text-[11px]';
+
+  const scaledBodyCompact =
+    bodyScale === 'sm'
+      ? 'text-[8px] sm:text-[9px]'
+      : bodyScale === 'lg'
+        ? 'text-[10px] sm:text-[11.5px]'
+        : 'text-[9px] sm:text-[10px]';
 
   const selectedFontId = card_features?.font_family;
   const customFontStack = useMemo(() => getCardFontCssStack(selectedFontId), [selectedFontId]);
@@ -345,11 +413,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           <div className="flex flex-wrap items-baseline justify-center gap-x-2 sm:gap-x-2.5 gap-y-0.5 min-w-0">
             {primaryName && (
               <h1
-                className={`${
-                  isPrintPreview
-                    ? 'text-[22px] sm:text-[24px]'
-                    : 'text-[19px] sm:text-[29px] md:text-[30px]'
-                } font-serif font-medium tracking-tight leading-tight ${themeStyles.textPrimary} truncate max-w-full`}
+                className={`${scaledNameLandscape} font-serif font-medium tracking-tight leading-tight ${themeStyles.textPrimary} truncate max-w-full`}
               >
                 {primaryName}
               </h1>
@@ -385,7 +449,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
         <div
           className={`relative z-10 pt-1.5 sm:pt-2 border-t ${themeStyles.accentHairline} text-center space-y-0.5 sm:space-y-1`}
         >
-          <div className="flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-0.5 text-[9px] sm:text-[11px] leading-tight">
+          <div className={`flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-3 gap-y-0.5 ${scaledBodyText} leading-tight`}>
             {data.phone && (
               <a
                 href={`tel:${data.phoneRaw}`}
@@ -491,7 +555,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           <div className="flex flex-wrap items-baseline gap-x-2 sm:gap-x-2.5 gap-y-0.5 min-w-0">
             {primaryName && (
               <h1
-                className={`text-[29px] sm:text-[31px] font-normal tracking-tight leading-snug ${themeStyles.textPrimary}`}
+                className={`${scaledNameVerticalAtelier} font-normal tracking-tight leading-snug ${themeStyles.textPrimary}`}
               >
                 {primaryName}
               </h1>
@@ -525,7 +589,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
         <div
           className={`relative z-10 border-t ${themeStyles.accentHairline} pt-3.5 space-y-2 text-[10px]`}
         >
-          <div className="space-y-1 font-mono tabular-nums text-[9.5px] sm:text-[10px]">
+          <div className={`space-y-1 font-mono tabular-nums ${scaledBodyCompact}`}>
             {data.phone && (
               <div className="flex items-center justify-between whitespace-nowrap gap-2">
                 <span className={`text-[8px] uppercase tracking-[0.16em] ${themeStyles.textMuted}`}>
@@ -608,7 +672,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
               {primaryName && (
                 <h1
-                  className={`text-[24px] sm:text-[29px] font-medium tracking-tight leading-snug ${themeStyles.textPrimary} truncate max-w-full`}
+                  className={`${scaledNameSerenity} font-medium tracking-tight leading-snug ${themeStyles.textPrimary} truncate max-w-full`}
                 >
                   {primaryName}
                 </h1>
@@ -658,7 +722,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
         <div
           className={`relative z-10 border-t ${themeStyles.accentHairline} pt-3.5 sm:pt-4 space-y-1`}
         >
-          <div className="space-y-1 font-mono tabular-nums text-[10px] sm:text-[11px] leading-relaxed">
+          <div className={`space-y-1 font-mono tabular-nums ${scaledBodyText} leading-relaxed`}>
             {data.phone && (
               <div>
                 <a
@@ -753,11 +817,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           <div className="flex items-baseline gap-2 sm:gap-2.5 min-w-0">
             {primaryName && (
               <h1
-                className={`${
-                  isPrintPreview
-                    ? 'text-[22px] sm:text-[24px]'
-                    : 'text-[19px] sm:text-[29px] md:text-[31px]'
-                } font-bold tracking-tight uppercase leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
+                className={`${scaledNameLandscape} font-bold tracking-tight uppercase leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
               >
                 {primaryName}
               </h1>
@@ -795,7 +855,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
             isPortrait
               ? 'grid-cols-1 gap-2'
               : 'grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] sm:grid-cols-[auto_1fr] gap-2 sm:gap-4'
-          } text-[9px] sm:text-[10px] leading-tight`}
+          } ${scaledBodyCompact} leading-tight`}
         >
           <div className="space-y-0.5 font-mono tabular-nums min-w-0">
             {data.phone && (
@@ -912,11 +972,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           <div className="flex items-baseline gap-2 sm:gap-2.5 min-w-0">
             {primaryName && (
               <h1
-                className={`${
-                  isPrintPreview
-                    ? 'text-[22px] sm:text-[24px]'
-                    : 'text-[19px] sm:text-[29px] md:text-[31px]'
-                } font-serif font-normal tracking-wide leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
+                className={`${scaledNameLandscape} font-serif font-normal tracking-wide leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
               >
                 {primaryName}
               </h1>
@@ -950,7 +1006,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
 
         {/* Bottom: Calm Typographic Contact Row */}
         <div
-          className={`relative z-10 pt-1.5 sm:pt-2.5 border-t ${themeStyles.accentHairline} flex flex-row items-end justify-between gap-2 text-[9px] sm:text-[10px] leading-tight`}
+          className={`relative z-10 pt-1.5 sm:pt-2.5 border-t ${themeStyles.accentHairline} flex flex-row items-end justify-between gap-2 ${scaledBodyCompact} leading-tight`}
         >
           <div className="space-y-0.5 min-w-0 font-mono tabular-nums flex-1">
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -1065,13 +1121,7 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
         <div className="flex items-baseline gap-2 sm:gap-2.5 min-w-0">
           {primaryName && (
             <h1
-              className={`${
-                isPortrait
-                  ? 'text-[24px] sm:text-[29px]'
-                  : isPrintPreview
-                    ? 'text-[19px] sm:text-[22px]'
-                    : 'text-[19px] sm:text-2xl md:text-[28px]'
-              } font-semibold tracking-tight leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
+              className={`${scaledNameEditorial} font-semibold tracking-tight leading-tight ${themeStyles.textPrimary} truncate shrink-0 max-w-full`}
             >
               {primaryName}
             </h1>
@@ -1109,10 +1159,10 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
       <div
         className={`relative z-10 ${
           isPortrait
-            ? 'pt-2.5 space-y-2 text-[10px] border-t'
+            ? `pt-2.5 space-y-2 ${scaledBodyCompact} border-t`
             : isPrintPreview
-              ? 'pt-2 gap-3 text-[9.5px] border-t grid grid-cols-[auto_1fr]'
-              : 'pt-1.5 sm:pt-2.5 gap-2 sm:gap-4 text-[9px] sm:text-[11px] leading-tight sm:leading-normal border-t grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] sm:grid-cols-[auto_1fr]'
+              ? `pt-2 gap-3 ${scaledBodyCompact} border-t grid grid-cols-[auto_1fr]`
+              : `pt-1.5 sm:pt-2.5 gap-2 sm:gap-4 ${scaledBodyText} leading-tight sm:leading-normal border-t grid grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] sm:grid-cols-[auto_1fr]`
         } ${themeStyles.accentHairline}`}
       >
         {/* Contact list with subtle micro-labels */}

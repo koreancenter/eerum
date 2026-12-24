@@ -40,6 +40,7 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
   );
 
   const customBgHex = normalizeHexColor(card_features?.custom_bg_color) || undefined;
+  const customAccentHex = normalizeHexColor(card_features?.accent_color) || undefined;
   const customBgImage = useMemo(
     () => sanitizeSafeImageSrc(card_features?.custom_bg_image, { allowSvgDataUri: true }),
     [card_features?.custom_bg_image]
@@ -53,8 +54,13 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
     [theme, customBgHex]
   );
   const themeHarmony = useMemo(
-    () => deriveCardThemeHarmony(themeStyles.accent, themeStyles.isLight, themeStyles.canvasHex),
-    [themeStyles]
+    () =>
+      deriveCardThemeHarmony(
+        customAccentHex || themeStyles.accent,
+        themeStyles.isLight,
+        themeStyles.canvasHex
+      ),
+    [customAccentHex, themeStyles]
   );
   const isLight = themeStyles.isLight;
   const hasSpecialSurface = Boolean(!customBgHex && !customBgImage && themeStyles.surfaceStyle);
@@ -175,6 +181,49 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
     data.addressKr ||
     '152 Teheran-ro, Gangnam-gu, Seoul';
 
+  const backLayout = card_features?.back_layout || 'editorial_split';
+  const showBackTitle = card_features?.show_back_title !== false;
+  const showBackSubtitle = card_features?.show_back_subtitle !== false;
+  const showBackQr = card_features?.show_back_qr !== false;
+  const showBackWebsite = card_features?.show_back_website !== false;
+  const showBackAddress = card_features?.show_back_address !== false;
+
+  const backTitleSizeClass =
+    card_features?.name_scale === 'sm'
+      ? isPortrait
+        ? 'text-[11px] sm:text-xs'
+        : 'text-[11px] sm:text-sm md:text-[15px]'
+      : card_features?.name_scale === 'lg'
+        ? isPortrait
+          ? 'text-sm sm:text-base'
+          : 'text-sm sm:text-lg md:text-[19px]'
+        : isPortrait
+          ? 'text-xs sm:text-sm'
+          : 'text-xs sm:text-base md:text-[17px]';
+
+  const backMetaSizeClass =
+    card_features?.body_scale === 'sm'
+      ? 'text-[7.5px] sm:text-[8.5px]'
+      : card_features?.body_scale === 'lg'
+        ? 'text-[9px] sm:text-[10.5px]'
+        : 'text-[8px] sm:text-[9.5px]';
+
+  const showAnyFooter =
+    (showBackQr && Boolean(qrSvg)) ||
+    (showBackWebsite && Boolean(data.websiteDisplay)) ||
+    (showBackAddress && Boolean(hqAddress));
+
+  const qrBoxNode = qrSvg ? (
+    <div
+      className={`${
+        backLayout === 'centered_qr'
+          ? 'w-14 h-14 sm:w-20 sm:h-20 p-1.5 sm:p-2 rounded-xl'
+          : 'w-8 h-8 sm:w-10 sm:h-10 p-1 sm:p-1.5 rounded-md'
+      } bg-[#FAF8F4] border border-[var(--card-hairline,var(--card-fallback-hairline))] flex items-center justify-center shrink-0 [&>svg]:w-full [&>svg]:h-full`}
+      dangerouslySetInnerHTML={{ __html: qrSvg }}
+    />
+  ) : null;
+
   return (
     <div
       className={`relative w-full h-full select-none overflow-hidden flex flex-col justify-between ${
@@ -236,78 +285,191 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
         />
       )}
 
-      {/* Center Statement: Main Title & Sub-Heading */}
-      <div className="relative z-10 my-auto py-1 sm:py-2 text-center flex flex-col items-center justify-center space-y-1 sm:space-y-2 px-2">
-        <h2 className={`${isPortrait ? 'text-xs sm:text-sm' : 'text-xs sm:text-base md:text-[17px]'} font-semibold tracking-[0.16em] uppercase leading-snug ${themeStyles.textPrimary} break-keep`}>
-          {mainTitle}
-        </h2>
-        {subHeading && subHeading !== mainTitle && (
-          <p className={`text-[8.5px] sm:text-[10px] font-normal uppercase tracking-[0.2em] sm:tracking-[0.24em] leading-relaxed ${themeStyles.textSecondary} break-keep`}>
-            {subHeading}
-          </p>
-        )}
-      </div>
+      {backLayout === 'centered_qr' ? (
+        /* LAYOUT 2: CENTERED QR — Scan-first symmetrical composition */
+        <div className="relative z-10 my-auto flex flex-col items-center justify-center text-center gap-2 sm:gap-3 px-2">
+          {(showBackTitle || (showBackSubtitle && subHeading && subHeading !== mainTitle)) && (
+            <div className="space-y-0.5 sm:space-y-1 max-w-full">
+              {showBackTitle && (
+                <h2 className={`${backTitleSizeClass} font-semibold tracking-[0.16em] uppercase leading-snug ${themeStyles.textPrimary} break-keep truncate max-w-full`}>
+                  {mainTitle}
+                </h2>
+              )}
+              {showBackSubtitle && subHeading && subHeading !== mainTitle && (
+                <p className={`text-[8px] sm:text-[9.5px] font-normal uppercase tracking-[0.2em] leading-relaxed ${themeStyles.textSecondary} break-keep`}>
+                  {subHeading}
+                </p>
+              )}
+            </div>
+          )}
 
-      {/* Bottom Bar: QR Code Block cleanly at Bottom-Left, HQ Address at Bottom-Right */}
-      <div className={`relative z-10 flex items-end justify-between gap-2 sm:gap-3 w-full pt-2 sm:pt-3.5 border-t ${themeStyles.accentHairline} mt-auto`}>
-        {/* Bottom-Left: QR Code Block */}
-        {safeWebsiteUrl ? (
-          <a
-            href={safeWebsiteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-end gap-2 sm:gap-2.5 group/qr hover:opacity-85 transition-opacity min-w-0 shrink-0 cursor-pointer"
-            title={
-              data.websiteDisplay
-                ? isEn
-                  ? `Visit ${data.websiteDisplay}`
-                  : `${data.websiteDisplay} 바로가기`
-                : isEn
-                  ? 'Open digital business card'
-                  : '디지털 명함 바로가기'
-            }
-            onClick={(e) => e.stopPropagation()}
-          >
-            {qrSvg && (
-              <div
-                className="w-8 h-8 sm:w-10 sm:h-10 p-1 sm:p-1.5 rounded-md bg-[#FAF8F4] border border-[var(--card-hairline,var(--card-fallback-hairline))] flex items-center justify-center shrink-0 [&>svg]:w-full [&>svg]:h-full"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
-            )}
-            {!isPortrait && (
-              <div className="text-left leading-tight pb-0.5 min-w-0">
-                <p className={`font-mono text-[8.5px] sm:text-[10px] tracking-tight ${themeStyles.textSecondary} group-hover/qr:underline underline-offset-2 truncate max-w-[120px] sm:max-w-[195px]`}>
+          {showBackQr && qrBoxNode && (
+            safeWebsiteUrl ? (
+              <a
+                href={safeWebsiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="hover:opacity-85 transition-opacity cursor-pointer"
+                title={data.websiteDisplay ? (isEn ? `Visit ${data.websiteDisplay}` : `${data.websiteDisplay} 바로가기`) : undefined}
+              >
+                {qrBoxNode}
+              </a>
+            ) : (
+              qrBoxNode
+            )
+          )}
+
+          {((showBackWebsite && data.websiteDisplay) || (showBackAddress && hqAddress)) && (
+            <div className={`space-y-0.5 max-w-full ${backMetaSizeClass}`}>
+              {showBackWebsite && data.websiteDisplay && (
+                <p className={`font-mono tracking-tight ${themeStyles.textPrimary} truncate max-w-[240px] mx-auto`}>
                   {data.websiteDisplay}
                 </p>
-              </div>
-            )}
-          </a>
-        ) : (
-          <div className="flex items-end gap-2 sm:gap-2.5 min-w-0 shrink-0">
-            {qrSvg && (
-              <div
-                className="w-8 h-8 sm:w-10 sm:h-10 p-1 sm:p-1.5 rounded-md bg-[#FAF8F4] border border-[var(--card-hairline,var(--card-fallback-hairline))] flex items-center justify-center shrink-0 [&>svg]:w-full [&>svg]:h-full"
-                dangerouslySetInnerHTML={{ __html: qrSvg }}
-              />
+              )}
+              {showBackAddress && hqAddress && (
+                <p className={`leading-snug ${themeStyles.textMuted} truncate max-w-[260px] mx-auto`}>
+                  {hqAddress}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      ) : backLayout === 'minimal_statement' ? (
+        /* LAYOUT 3: MINIMAL STATEMENT — Spacious quiet-luxury typographic back */
+        <>
+          <div className="relative z-10 flex items-center justify-end min-h-[16px]">
+            {showBackQr && qrBoxNode && (
+              safeWebsiteUrl ? (
+                <a
+                  href={safeWebsiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="hover:opacity-85 transition-opacity cursor-pointer"
+                >
+                  {qrBoxNode}
+                </a>
+              ) : (
+                qrBoxNode
+              )
             )}
           </div>
-        )}
 
-        {/* Bottom-Right: HQ Address */}
-        <div className="text-right min-w-0 pb-0.5">
-          {isPortrait && data.websiteDisplay && (
-            <p className={`font-mono text-[8.5px] tracking-tight ${themeStyles.textMuted} truncate max-w-[175px] mb-0.5`}>
-              {data.websiteDisplay}
-            </p>
+          {(showBackTitle || (showBackSubtitle && subHeading && subHeading !== mainTitle)) && (
+            <div className="relative z-10 my-auto text-center flex flex-col items-center justify-center space-y-1.5 sm:space-y-2.5 px-4">
+              {showBackTitle && (
+                <h2 className={`${backTitleSizeClass} font-medium tracking-[0.22em] uppercase leading-snug ${themeStyles.textPrimary} break-keep`}>
+                  {mainTitle}
+                </h2>
+              )}
+              {showBackTitle && showBackSubtitle && subHeading && subHeading !== mainTitle && (
+                <span className={`w-8 h-px border-t ${themeStyles.accentHairline}`} aria-hidden="true" />
+              )}
+              {showBackSubtitle && subHeading && subHeading !== mainTitle && (
+                <p className={`text-[8.5px] sm:text-[10px] font-normal uppercase tracking-[0.24em] leading-relaxed ${themeStyles.textSecondary} break-keep`}>
+                  {subHeading}
+                </p>
+              )}
+            </div>
           )}
-          <p className={`text-[8px] sm:text-[9.5px] leading-snug ${themeStyles.textSecondary} truncate ${isPortrait ? 'max-w-[175px]' : 'max-w-[165px] sm:max-w-[260px]'}`}>
-            <span className={`font-mono text-[7.5px] sm:text-[8px] tracking-[0.16em] uppercase ${themeStyles.textMuted} mr-1.5 sm:mr-2`}>
-              HQ
-            </span>
-            <span>{hqAddress}</span>
-          </p>
-        </div>
-      </div>
+
+          {((showBackWebsite && data.websiteDisplay) || (showBackAddress && hqAddress)) && (
+            <div className={`relative z-10 pt-2 sm:pt-3 border-t ${themeStyles.accentHairline} text-center ${backMetaSizeClass} flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5`}>
+              {showBackWebsite && data.websiteDisplay && (
+                <span className={`font-mono tracking-tight ${themeStyles.textSecondary} truncate max-w-[180px]`}>
+                  {data.websiteDisplay}
+                </span>
+              )}
+              {showBackWebsite && data.websiteDisplay && showBackAddress && hqAddress && (
+                <span className={`${themeStyles.textMuted} opacity-50`} aria-hidden="true">·</span>
+              )}
+              {showBackAddress && hqAddress && (
+                <span className={`${themeStyles.textMuted} truncate max-w-[210px]`}>
+                  {hqAddress}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        /* LAYOUT 1: EDITORIAL SPLIT (Default) */
+        <>
+          <div className="relative z-10 my-auto py-1 sm:py-2 text-center flex flex-col items-center justify-center space-y-1 sm:space-y-2 px-2">
+            {showBackTitle && (
+              <h2 className={`${backTitleSizeClass} font-semibold tracking-[0.16em] uppercase leading-snug ${themeStyles.textPrimary} break-keep`}>
+                {mainTitle}
+              </h2>
+            )}
+            {showBackSubtitle && subHeading && subHeading !== mainTitle && (
+              <p className={`text-[8.5px] sm:text-[10px] font-normal uppercase tracking-[0.2em] sm:tracking-[0.24em] leading-relaxed ${themeStyles.textSecondary} break-keep`}>
+                {subHeading}
+              </p>
+            )}
+          </div>
+
+          {showAnyFooter && (
+            <div className={`relative z-10 flex items-end justify-between gap-2 sm:gap-3 w-full pt-2 sm:pt-3.5 border-t ${themeStyles.accentHairline} mt-auto`}>
+              {(showBackQr || showBackWebsite) ? (
+                safeWebsiteUrl ? (
+                  <a
+                    href={safeWebsiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-end gap-2 sm:gap-2.5 group/qr hover:opacity-85 transition-opacity min-w-0 shrink-0 cursor-pointer"
+                    title={
+                      data.websiteDisplay
+                        ? isEn
+                          ? `Visit ${data.websiteDisplay}`
+                          : `${data.websiteDisplay} 바로가기`
+                        : isEn
+                          ? 'Open digital business card'
+                          : '디지털 명함 바로가기'
+                    }
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {showBackQr && qrBoxNode}
+                    {!isPortrait && showBackWebsite && data.websiteDisplay && (
+                      <div className="text-left leading-tight pb-0.5 min-w-0">
+                        <p className={`font-mono ${backMetaSizeClass} tracking-tight ${themeStyles.textSecondary} group-hover/qr:underline underline-offset-2 truncate max-w-[120px] sm:max-w-[195px]`}>
+                          {data.websiteDisplay}
+                        </p>
+                      </div>
+                    )}
+                  </a>
+                ) : (
+                  <div className="flex items-end gap-2 sm:gap-2.5 min-w-0 shrink-0">
+                    {showBackQr && qrBoxNode}
+                    {!isPortrait && showBackWebsite && data.websiteDisplay && (
+                      <p className={`font-mono ${backMetaSizeClass} tracking-tight ${themeStyles.textSecondary} truncate max-w-[120px] sm:max-w-[195px]`}>
+                        {data.websiteDisplay}
+                      </p>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div />
+              )}
+
+              <div className="text-right min-w-0 pb-0.5">
+                {isPortrait && showBackWebsite && data.websiteDisplay && (
+                  <p className={`font-mono text-[8.5px] tracking-tight ${themeStyles.textMuted} truncate max-w-[175px] mb-0.5`}>
+                    {data.websiteDisplay}
+                  </p>
+                )}
+                {showBackAddress && hqAddress && (
+                  <p className={`${backMetaSizeClass} leading-snug ${themeStyles.textSecondary} truncate ${isPortrait ? 'max-w-[175px]' : 'max-w-[165px] sm:max-w-[260px]'}`}>
+                    <span className={`font-mono text-[7.5px] sm:text-[8px] tracking-[0.16em] uppercase ${themeStyles.textMuted} mr-1.5 sm:mr-2`}>
+                      HQ
+                    </span>
+                    <span>{hqAddress}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

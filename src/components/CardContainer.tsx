@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
-import { resolveThemeStyles, isVerticalLayout } from '../constants/templates';
+import { resolveThemeStyles, normalizeHexColor, isVerticalLayout } from '../constants/templates';
+import { getSpecialSurfaceTheme } from '../constants/cardSurfaceThemes';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
+import { useCardTilt } from '../hooks/useCardTilt';
 import { BusinessCardFront } from './BusinessCardFront';
 import { BusinessCardBack } from './BusinessCardBack';
 import { ActionButtons } from './ActionButtons';
@@ -427,14 +429,35 @@ export const CardContainer: React.FC<CardContainerProps> = ({
   const isPortrait = isVerticalCard || orientation === 'portrait';
   const showCarouselControls = hasCarouselNavigation && carouselTotal > 1;
 
+  const customAccentHex = normalizeHexColor(card_features?.accent_color) || undefined;
+  const isMetallicSurface = useMemo(() => {
+    if (normalizeHexColor(card_features?.custom_bg_color) || card_features?.custom_bg_image) {
+      return false;
+    }
+    return getSpecialSurfaceTheme(theme)?.category === 'metallic';
+  }, [theme, card_features?.custom_bg_color, card_features?.custom_bg_image]);
+
   const themeStyles = useMemo(
     () => resolveThemeStyles(theme, card_features?.custom_bg_color),
     [theme, card_features?.custom_bg_color]
   );
   const themeHarmony = useMemo(
-    () => deriveCardThemeHarmony(themeStyles.accent, themeStyles.isLight, themeStyles.canvasHex),
-    [themeStyles]
+    () =>
+      deriveCardThemeHarmony(
+        customAccentHex || themeStyles.accent,
+        themeStyles.isLight,
+        themeStyles.canvasHex
+      ),
+    [customAccentHex, themeStyles]
   );
+
+  const { onTiltPointerMove, onTiltPointerLeave } = useCardTilt({
+    targetRef: cardRef,
+    isFlipped,
+    isMetallic: isMetallicSurface,
+    isLight: themeStyles.isLight,
+    disabled: isDraggingHorizontal,
+  });
 
   return (
     <div
@@ -495,6 +518,8 @@ export const CardContainer: React.FC<CardContainerProps> = ({
         <div
           ref={cardRef}
           onClick={handleCardSurfaceClick}
+          onPointerMove={onTiltPointerMove}
+          onPointerLeave={onTiltPointerLeave}
           data-card-contrast={themeHarmony.contrastMetrics.isLightCanvas ? 'light-canvas' : 'dark-canvas'}
           style={{
             ...themeHarmony.cssVars,
@@ -507,7 +532,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
             maxHeight: isPortrait ? 'calc(100dvh - 240px)' : 'none',
             boxShadow: themeHarmony.cardShadow,
           }}
-          className={`relative w-full cursor-pointer group rounded-2xl transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+          className={`relative w-full cursor-pointer group rounded-2xl will-change-transform transition-[transform,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
             isDraggingHorizontal ? '' : 'card-interactive-hover'
           } active:scale-[0.988]`}
         >
@@ -542,7 +567,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               WebkitTransformStyle: 'preserve-3d',
               boxShadow: `0 0 0 1px ${themeHarmony.ringColor}`,
             }}
-            className="w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300 motion-reduce:transition-none"
+            className="relative w-full h-full rounded-2xl overflow-hidden transition-[box-shadow] duration-300 motion-reduce:transition-none"
           >
             <BusinessCardFront
               data={data}
@@ -553,6 +578,11 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               isPhotoCard={isPhotoCard}
               photoUrl={photoUrl}
               html_front={html_front}
+            />
+            <div
+              aria-hidden="true"
+              data-surface-metallic={isMetallicSurface ? 'true' : 'false'}
+              className="card-glare-overlay absolute inset-0 z-20 pointer-events-none rounded-2xl"
             />
           </div>
 
@@ -576,6 +606,11 @@ export const CardContainer: React.FC<CardContainerProps> = ({
               orientation={orientation}
               backPhotoUrl={backPhotoUrl}
               html_back={html_back}
+            />
+            <div
+              aria-hidden="true"
+              data-surface-metallic={isMetallicSurface ? 'true' : 'false'}
+              className="card-glare-overlay absolute inset-0 z-20 pointer-events-none rounded-2xl"
             />
           </div>
         </div>

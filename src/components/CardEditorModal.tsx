@@ -249,7 +249,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         ? initialStoredThemePref.customBgColor
         : (activeCard.card_features?.custom_bg_color ?? ''),
     custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
-    font_family: activeCard.card_features?.font_family ?? 'default'
+    font_family: activeCard.card_features?.font_family ?? 'default',
+    accent_color: activeCard.card_features?.accent_color ?? '',
+    name_scale: activeCard.card_features?.name_scale ?? 'md',
+    body_scale: activeCard.card_features?.body_scale ?? 'md',
+    back_layout: activeCard.card_features?.back_layout ?? 'editorial_split',
+    show_back_title: activeCard.card_features?.show_back_title ?? true,
+    show_back_subtitle: activeCard.card_features?.show_back_subtitle ?? true,
+    show_back_qr: activeCard.card_features?.show_back_qr ?? true,
+    show_back_website: activeCard.card_features?.show_back_website ?? true,
+    show_back_address: activeCard.card_features?.show_back_address ?? true
   }));
 
   // Common Profile Data
@@ -439,7 +448,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
             ? storedThemePref.customBgColor
             : (safe.card_features?.custom_bg_color ?? ''),
         custom_bg_image: safe.card_features?.custom_bg_image ?? '',
-        font_family: safe.card_features?.font_family ?? 'default'
+        font_family: safe.card_features?.font_family ?? 'default',
+        accent_color: safe.card_features?.accent_color ?? '',
+        name_scale: safe.card_features?.name_scale ?? 'md',
+        body_scale: safe.card_features?.body_scale ?? 'md',
+        back_layout: safe.card_features?.back_layout ?? 'editorial_split',
+        show_back_title: safe.card_features?.show_back_title ?? true,
+        show_back_subtitle: safe.card_features?.show_back_subtitle ?? true,
+        show_back_qr: safe.card_features?.show_back_qr ?? true,
+        show_back_website: safe.card_features?.show_back_website ?? true,
+        show_back_address: safe.card_features?.show_back_address ?? true
       });
 
       const currentDynamicCats = loadVaultCategories();
@@ -598,7 +616,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         monogram_text: '',
         custom_bg_color: recentThemePref?.customBgColor ?? '',
         custom_bg_image: '',
-        font_family: 'default'
+        font_family: 'default',
+        accent_color: '',
+        name_scale: 'md',
+        body_scale: 'md',
+        back_layout: 'editorial_split',
+        show_back_title: true,
+        show_back_subtitle: true,
+        show_back_qr: true,
+        show_back_website: true,
+        show_back_address: true
       });
     } else {
       const origWeb = (activeCard.data.website ?? '').trim();
@@ -635,7 +662,16 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         monogram_text: activeCard.card_features?.monogram_text ?? '',
         custom_bg_color: activeCard.card_features?.custom_bg_color ?? '',
         custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
-        font_family: activeCard.card_features?.font_family ?? 'default'
+        font_family: activeCard.card_features?.font_family ?? 'default',
+        accent_color: activeCard.card_features?.accent_color ?? '',
+        name_scale: activeCard.card_features?.name_scale ?? 'md',
+        body_scale: activeCard.card_features?.body_scale ?? 'md',
+        back_layout: activeCard.card_features?.back_layout ?? 'editorial_split',
+        show_back_title: activeCard.card_features?.show_back_title ?? true,
+        show_back_subtitle: activeCard.card_features?.show_back_subtitle ?? true,
+        show_back_qr: activeCard.card_features?.show_back_qr ?? true,
+        show_back_website: activeCard.card_features?.show_back_website ?? true,
+        show_back_address: activeCard.card_features?.show_back_address ?? true
       });
       setCreationMode(resolveCardCreationMode(activeCard));
     }
@@ -895,6 +931,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                 onChangeMetAt={setMetAt}
                 metLocation={metLocation}
                 onChangeMetLocation={setMetLocation}
+                onPreviewBack={() => setPreviewFace('back')}
               />
             )}
 

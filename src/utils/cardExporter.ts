@@ -9,6 +9,8 @@ import {
   resolveCardFont,
 } from '../constants/cardFonts';
 import { getSpecialSurfaceTheme } from '../constants/cardSurfaceThemes';
+import { normalizeHexColor } from '../constants/templates';
+import { deriveCardThemeHarmony } from './cardThemeHarmony';
 
 export interface VCardOptions {
   includeRevision?: boolean;
@@ -225,17 +227,56 @@ export class CardExporter {
 
     const targetTheme = options.theme || theme;
     const specialSurface = getSpecialSurfaceTheme(targetTheme);
-    const selectedTheme = specialSurface
+    const customBgHex = normalizeHexColor(options.card_features?.custom_bg_color);
+    const customAccentHex = normalizeHexColor(options.card_features?.accent_color);
+
+    const baseTheme =
+      specialSurface && !customBgHex
+        ? {
+            bg: specialSurface.canvasHex,
+            text: specialSurface.accent,
+            textSec: specialSurface.isLight ? 'rgba(28,27,26,0.68)' : 'rgba(250,250,250,0.70)',
+            border: specialSurface.isLight ? 'rgba(28,27,26,0.16)' : 'rgba(255,255,255,0.16)',
+            accent: specialSurface.accent,
+            isLight: specialSurface.isLight,
+          }
+        : {
+            ...(themeColors[targetTheme] || themeColors.pure_white),
+            bg: customBgHex || (themeColors[targetTheme] || themeColors.pure_white).bg,
+            isLight:
+              targetTheme === 'pure_white' ||
+              targetTheme === 'warm_paper' ||
+              targetTheme === 'sand' ||
+              targetTheme === 'cotton',
+          };
+
+    const harmonized =
+      customBgHex || customAccentHex
+        ? deriveCardThemeHarmony(
+            customAccentHex || (customBgHex ? undefined : baseTheme.accent),
+            baseTheme.isLight,
+            baseTheme.bg
+          )
+        : null;
+
+    const selectedTheme = harmonized
       ? {
-          bg: specialSurface.canvasHex,
-          text: specialSurface.accent,
-          textSec: specialSurface.isLight ? 'rgba(28,27,26,0.68)' : 'rgba(250,250,250,0.70)',
-          border: specialSurface.isLight ? 'rgba(28,27,26,0.16)' : 'rgba(255,255,255,0.16)',
-          accent: specialSurface.accent,
+          bg: baseTheme.bg,
+          text: harmonized.textPrimary,
+          textSec: harmonized.textSecondary,
+          border: harmonized.borderColor,
+          accent: customAccentHex || harmonized.accent,
         }
-      : themeColors[targetTheme] || themeColors.pure_white;
+      : {
+          bg: baseTheme.bg,
+          text: baseTheme.text,
+          textSec: baseTheme.textSec,
+          border: baseTheme.border,
+          accent: baseTheme.accent,
+        };
+
     const cardSurfaceInlineCss = (
-      specialSurface
+      specialSurface && !customBgHex
         ? specialSurface.exportCss
         : `background-color: ${selectedTheme.bg};`
     ).replace(/"/g, '&quot;');

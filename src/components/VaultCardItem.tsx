@@ -319,14 +319,20 @@ const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
   const effectiveTheme =
     card.creation_mode === 'custom_html' && !card.theme ? 'obsidian' : card.theme;
   const customBgHex = normalizeHexColor(card.card_features?.custom_bg_color) || undefined;
+  const customAccentHex = normalizeHexColor(card.card_features?.accent_color) || undefined;
   const customBgImage = (card.card_features?.custom_bg_image || '').trim();
   const themeStyles = useMemo(
     () => resolveThemeStyles(effectiveTheme, customBgHex),
     [effectiveTheme, customBgHex]
   );
   const themeHarmony = useMemo(
-    () => deriveCardThemeHarmony(themeStyles.accent, themeStyles.isLight, themeStyles.canvasHex),
-    [themeStyles]
+    () =>
+      deriveCardThemeHarmony(
+        customAccentHex || themeStyles.accent,
+        themeStyles.isLight,
+        themeStyles.canvasHex
+      ),
+    [customAccentHex, themeStyles]
   );
 
   // Clean 3-line single-language identity fields (Company, Name, Title)

@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CardTheme, CardLayoutType, CardFeatures, CardData } from '../../types/card';
+import {
+  CardTheme,
+  CardLayoutType,
+  CardFeatures,
+  CardData,
+  CardBackLayout,
+  CardTypeScale,
+} from '../../types/card';
 import {
   LAYOUT_PRESETS,
   isVerticalLayout,
@@ -54,6 +61,7 @@ interface TemplateModeEditorProps {
   onChangeMetAt?: (metAt: string) => void;
   metLocation?: string;
   onChangeMetLocation?: (metLocation: string) => void;
+  onPreviewBack?: () => void;
 }
 
 export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
@@ -82,6 +90,7 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
   onChangeMetAt,
   metLocation,
   onChangeMetLocation,
+  onPreviewBack,
 }) => {
   const { isEn, t } = useLocale();
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -654,6 +663,275 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
               </span>
               <span>{isEn ? activeFontPreset.descriptionEn : activeFontPreset.description}</span>
             </p>
+
+            {/* Name & Body Type Scale Fine-Tuning */}
+            <div className="pt-2 grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-[var(--editor-label)] block">
+                  {isEn ? 'Name Size' : '이름 크기'}
+                </span>
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[var(--editor-control-bg)] border border-[var(--editor-control-border)]">
+                  {(
+                    [
+                      { id: 'sm', label: '작게', labelEn: 'S' },
+                      { id: 'md', label: '기본', labelEn: 'M' },
+                      { id: 'lg', label: '크게', labelEn: 'L' },
+                    ] as { id: CardTypeScale; label: string; labelEn: string }[]
+                  ).map((opt) => {
+                    const isSelected = (features.name_scale || 'md') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          onChangeFeatures((prev) => ({ ...prev, name_scale: opt.id }))
+                        }
+                        className={`h-8 sm:h-7 rounded-md text-[11px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                          isSelected
+                            ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold'
+                            : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                        }`}
+                      >
+                        {isEn ? opt.labelEn : opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-medium text-[var(--editor-label)] block">
+                  {isEn ? 'Detail Size' : '본문 크기'}
+                </span>
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[var(--editor-control-bg)] border border-[var(--editor-control-border)]">
+                  {(
+                    [
+                      { id: 'sm', label: '작게', labelEn: 'S' },
+                      { id: 'md', label: '기본', labelEn: 'M' },
+                      { id: 'lg', label: '크게', labelEn: 'L' },
+                    ] as { id: CardTypeScale; label: string; labelEn: string }[]
+                  ).map((opt) => {
+                    const isSelected = (features.body_scale || 'md') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          onChangeFeatures((prev) => ({ ...prev, body_scale: opt.id }))
+                        }
+                        className={`h-8 sm:h-7 rounded-md text-[11px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                          isSelected
+                            ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] font-semibold'
+                            : 'text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                        }`}
+                      >
+                        {isEn ? opt.labelEn : opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Accent / Ink Color Fine-Tuning */}
+            <div className="pt-1 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[var(--editor-label)]">
+                  {isEn ? 'Ink & Accent' : '강조색 · 잉크'}
+                </span>
+                {normalizeHexColor(features.accent_color) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeFeatures((prev) => ({ ...prev, accent_color: '' }))
+                    }
+                    className="text-[11px] text-[var(--editor-muted)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+                  >
+                    {isEn ? 'Reset auto' : '자동 복원'}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { hex: '', label: '기본 자동', labelEn: 'Auto' },
+                    { hex: '#1C1B1A', label: '차콜', labelEn: 'Charcoal' },
+                    { hex: '#142A4A', label: '딥 네이비', labelEn: 'Deep Navy' },
+                    { hex: '#6B2737', label: '버건디', labelEn: 'Burgundy' },
+                    { hex: '#194332', label: '딥 포레스트', labelEn: 'Deep Forest' },
+                    { hex: '#8A6532', label: '브론즈 골드', labelEn: 'Bronze Gold' },
+                  ] as const
+                ).map((swatch) => {
+                  const activeAccentHex = normalizeHexColor(features.accent_color) || '';
+                  const isSelected = activeAccentHex === swatch.hex;
+                  const swatchLabel = isEn ? swatch.labelEn : swatch.label;
+                  if (!swatch.hex) {
+                    return (
+                      <button
+                        key="auto"
+                        type="button"
+                        aria-pressed={isSelected}
+                        title={swatchLabel}
+                        aria-label={swatchLabel}
+                        onClick={() =>
+                          onChangeFeatures((prev) => ({ ...prev, accent_color: '' }))
+                        }
+                        className={`h-8 sm:h-7 px-2.5 rounded-full border text-[11px] cursor-pointer transition-colors focus-visible:outline-none ${
+                          isSelected
+                            ? 'border-[var(--app-accent)] bg-[var(--app-highlight)] text-[var(--editor-text)] font-semibold'
+                            : 'border-[var(--editor-control-border)] text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                        }`}
+                      >
+                        {swatchLabel}
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      key={swatch.hex}
+                      type="button"
+                      aria-pressed={isSelected}
+                      title={`${swatchLabel} (${swatch.hex})`}
+                      aria-label={`${swatchLabel} (${swatch.hex})`}
+                      onClick={() =>
+                        onChangeFeatures((prev) => ({ ...prev, accent_color: swatch.hex }))
+                      }
+                      style={{ backgroundColor: swatch.hex }}
+                      className={`w-7 h-7 sm:w-6 sm:h-6 rounded-full border cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none ${
+                        isSelected
+                          ? 'border-black/30 dark:border-white/30 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+                          : 'border-black/15 dark:border-white/20'
+                      }`}
+                    />
+                  );
+                })}
+
+                <label
+                  title={isEn ? 'Pick custom ink color' : '사용자 강조색 직접 선택'}
+                  aria-label={isEn ? 'Pick custom ink color' : '사용자 강조색 직접 선택'}
+                  style={{
+                    backgroundColor:
+                      normalizeHexColor(features.accent_color) ||
+                      resolveThemeStyles(theme, features.custom_bg_color).accent,
+                  }}
+                  className={`relative w-7 h-7 sm:w-6 sm:h-6 rounded-full border border-dashed border-[var(--editor-input-border-hover)] flex items-center justify-center cursor-pointer transition-transform hover:scale-105 shrink-0`}
+                >
+                  <Pipette
+                    className="w-3 h-3 pointer-events-none"
+                    style={{
+                      color: resolveThemeStyles(
+                        theme,
+                        normalizeHexColor(features.accent_color) ||
+                          resolveThemeStyles(theme, features.custom_bg_color).accent
+                      ).isLight
+                        ? '#1C1B1A'
+                        : '#FAFAFA',
+                    }}
+                  />
+                  <input
+                    type="color"
+                    value={
+                      normalizeHexColor(features.accent_color) ||
+                      resolveThemeStyles(theme, features.custom_bg_color).accent
+                    }
+                    onChange={(e) =>
+                      onChangeFeatures((prev) => ({
+                        ...prev,
+                        accent_color: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    aria-label={isEn ? 'Custom ink color picker' : '사용자 강조색 팔레트'}
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          {/* Back Face Layout & Item Visibility */}
+          <section className="border-t border-[var(--editor-divider)] pt-4 sm:pt-6 space-y-3 sm:space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold text-[var(--editor-section-title)] tracking-wide inline-block">
+                {isEn ? 'Back Face' : '뒷면 구성'}
+              </h4>
+              {onPreviewBack && (
+                <button
+                  type="button"
+                  onClick={onPreviewBack}
+                  className="text-[11px] font-medium text-[var(--editor-muted)] hover:text-[var(--editor-text)] cursor-pointer transition-colors"
+                >
+                  {isEn ? 'View back →' : '뒷면 보기 →'}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'editorial_split', label: '기본 분할', labelEn: 'Split' },
+                  { id: 'centered_qr', label: 'QR 중앙', labelEn: 'QR Center' },
+                  { id: 'minimal_statement', label: '미니멀 문구', labelEn: 'Minimal' },
+                ] as { id: CardBackLayout; label: string; labelEn: string }[]
+              ).map((preset) => {
+                const isSelected = (features.back_layout || 'editorial_split') === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      onChangeFeatures((prev) => ({ ...prev, back_layout: preset.id }));
+                      onPreviewBack?.();
+                    }}
+                    className={`h-10 sm:h-9 px-2 rounded-lg border text-xs cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                      isSelected
+                        ? 'bg-[var(--app-highlight)] border-[var(--app-accent)] text-[var(--editor-text)] font-semibold ring-1 ring-[var(--app-accent)]/35'
+                        : 'bg-[var(--editor-control-bg)] border-[var(--editor-control-border)] text-[var(--editor-muted)] hover:text-[var(--editor-text)] hover:border-[var(--editor-input-border-hover)] font-medium'
+                    }`}
+                  >
+                    {isEn ? preset.labelEn : preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              {(
+                [
+                  { key: 'show_back_title', label: '제목', labelEn: 'Title' },
+                  { key: 'show_back_subtitle', label: '부제', labelEn: 'Subtitle' },
+                  { key: 'show_back_qr', label: 'QR', labelEn: 'QR' },
+                  { key: 'show_back_website', label: '웹주소', labelEn: 'Web' },
+                  { key: 'show_back_address', label: '주소', labelEn: 'Address' },
+                ] as const
+              ).map((item) => {
+                const isOn = features[item.key] !== false;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-pressed={isOn}
+                    onClick={() => {
+                      onChangeFeatures((prev) => ({
+                        ...prev,
+                        [item.key]: prev[item.key] === false,
+                      }));
+                      onPreviewBack?.();
+                    }}
+                    className={`h-8 sm:h-7 px-3 rounded-full border text-[11px] cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                      isOn
+                        ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-[var(--app-accent)] font-semibold'
+                        : 'bg-transparent border-[var(--editor-control-border)] text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                    }`}
+                  >
+                    {isEn ? item.labelEn : item.label}
+                  </button>
+                );
+              })}
+            </div>
           </section>
 
           <div className="border-t border-[var(--editor-divider)] pt-4 flex items-center justify-between">

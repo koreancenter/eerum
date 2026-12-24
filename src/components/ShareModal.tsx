@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
-import { CardData } from '../types/card';
+import { CardData, CardFeatures, CardLayoutType, CardTheme } from '../types/card';
 import { downloadVCard, generateVCard } from '@/utils/cardExporter';
+import { downloadCardAsPng } from '@/utils/cardImageExporter';
 import { shareOrCopyLink } from '@/utils/share';
 import {
   downloadLockscreenWallpaper,
@@ -19,6 +20,7 @@ import {
   Wallpaper,
   Mail,
   Sparkles,
+  ImageDown,
 } from 'lucide-react';
 import { useLocale } from '@/hooks/useLocale';
 
@@ -33,6 +35,14 @@ interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
   data: CardData;
+  theme?: CardTheme;
+  layout_type?: CardLayoutType;
+  card_features?: CardFeatures;
+  photoUrl?: string;
+  backPhotoUrl?: string;
+  isPhotoCard?: boolean;
+  html_front?: string;
+  html_back?: string;
   cardUrl?: string;
   isMyCard?: boolean;
   onOpenPrint?: () => void;
@@ -46,6 +56,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   isOpen,
   onClose,
   data,
+  theme = 'pure_white',
+  layout_type = 'editorial_minimal',
+  card_features,
+  photoUrl,
+  backPhotoUrl,
+  isPhotoCard,
+  html_front,
+  html_back,
   cardUrl,
   isMyCard = false,
   onOpenPrint,
@@ -61,6 +79,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [wallpaperTheme] = useState<LockscreenWallpaperTheme>('dark');
   const [isSavingWallpaper, setIsSavingWallpaper] = useState(false);
+  const [isPngMenuOpen, setIsPngMenuOpen] = useState(false);
+  const [exportingFace, setExportingFace] = useState<'front' | 'back' | null>(null);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
 
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
@@ -227,6 +247,37 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       onShowToast?.(t.modals.wallpaperFailedToast);
     } finally {
       setIsSavingWallpaper(false);
+    }
+  };
+
+  const handleSaveCardPng = async (face: 'front' | 'back') => {
+    if (exportingFace) return;
+    setExportingFace(face);
+    try {
+      await downloadCardAsPng({
+        data,
+        theme,
+        layout_type,
+        card_features,
+        face,
+        photoUrl,
+        backPhotoUrl,
+        isPhotoCard,
+        html_front,
+        html_back,
+      });
+      onShowToast?.(
+        isEn
+          ? `Saved ${face} card image (PNG).`
+          : `명함 ${face === 'front' ? '앞면' : '뒷면'} 이미지(PNG)를 저장했습니다.`
+      );
+    } catch (err) {
+      console.error('Failed to export card PNG:', err);
+      onShowToast?.(
+        isEn ? 'Failed to save card image.' : '명함 이미지 저장에 실패했습니다.'
+      );
+    } finally {
+      setExportingFace(null);
     }
   };
 
@@ -513,7 +564,52 @@ export const ShareModal: React.FC<ShareModalProps> = ({
         </div>
 
         {/* 4. Restrained borderless tools for isMyCard */}
-        <div className="w-full pt-4 mt-5 border-t border-[var(--app-border)] flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+        {isPngMenuOpen && (
+          <div className="w-full pt-3 mt-4 border-t border-[var(--app-border)] flex items-center justify-center gap-2 animate-in fade-in duration-150">
+            <button
+              type="button"
+              disabled={exportingFace !== null}
+              onClick={() => handleSaveCardPng('front')}
+              className="flex-1 h-9 px-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-xs font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              <ImageDown className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>
+                {exportingFace === 'front'
+                  ? isEn ? 'Saving...' : '저장 중...'
+                  : isEn ? 'Front PNG' : '앞면 PNG'}
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={exportingFace !== null}
+              onClick={() => handleSaveCardPng('back')}
+              className="flex-1 h-9 px-3 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] text-xs font-medium text-[var(--app-text)] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+            >
+              <ImageDown className="w-3.5 h-3.5 stroke-[1.75]" />
+              <span>
+                {exportingFace === 'back'
+                  ? isEn ? 'Saving...' : '저장 중...'
+                  : isEn ? 'Back PNG' : '뒷면 PNG'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        <div className={`w-full pt-4 ${isPngMenuOpen ? 'mt-3' : 'mt-5 border-t border-[var(--app-border)]'} flex flex-wrap items-center justify-center gap-x-4 gap-y-2`}>
+          <button
+            type="button"
+            aria-expanded={isPngMenuOpen}
+            onClick={() => setIsPngMenuOpen((prev) => !prev)}
+            className={`min-h-[36px] px-2 py-1 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isPngMenuOpen
+                ? 'text-[var(--app-text)]'
+                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)]'
+            }`}
+          >
+            <ImageDown className="w-3.5 h-3.5 stroke-[1.75]" />
+            <span>{isEn ? 'PNG Image' : '카드 이미지'}</span>
+          </button>
+
           {onOpenPrint && (
             <button
               type="button"

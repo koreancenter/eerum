@@ -220,6 +220,14 @@ export const AppModals: React.FC<AppModalsProps> = ({
             isOpen={modals.isShareOpen}
             onClose={modals.closeShare}
             data={activeCard.data}
+            theme={activeCard.theme}
+            layout_type={activeCard.layout_type}
+            card_features={activeCard.card_features}
+            photoUrl={activeCard.photo_url || activeCard.front_image_url || activeCard.scannedImage}
+            backPhotoUrl={activeCard.back_photo_url || activeCard.back_image_url || activeCard.scannedImageBack}
+            isPhotoCard={Boolean(activeCard.isPhotoCard || activeCard.creation_mode === 'photo')}
+            html_front={activeCard.html_front}
+            html_back={activeCard.html_back}
             cardUrl={getCardShareUrl(activeCard)}
             isMyCard={Boolean(activeCard.isMyCard)}
             onOpenPrint={activeCard.isMyCard ? () => modals.openPrint(true) : undefined}
@@ -278,7 +286,13 @@ export const AppModals: React.FC<AppModalsProps> = ({
             onClose={modals.closeExport}
             card={activeCard.data}
             theme={activeCard.theme}
+            layout_type={activeCard.layout_type}
             card_features={activeCard.card_features}
+            photoUrl={activeCard.photo_url || activeCard.front_image_url || activeCard.scannedImage}
+            backPhotoUrl={activeCard.back_photo_url || activeCard.back_image_url || activeCard.scannedImageBack}
+            isPhotoCard={Boolean(activeCard.isPhotoCard || activeCard.creation_mode === 'photo')}
+            html_front={activeCard.html_front}
+            html_back={activeCard.html_back}
             slug={activeCard.slug}
             isSubModal={modals.isFromShare}
             isMyCard={Boolean(activeCard.isMyCard)}
@@ -287,6 +301,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
                 ? () => modals.openEmailSignature(modals.isFromShare)
                 : undefined
             }
+            onShowToast={showToast}
           />
         )}
 

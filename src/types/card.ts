@@ -87,6 +87,10 @@ export type CardLayoutType =
   | 'vertical_atelier'    // Vertical-oriented card format ideal for architects, consultants, and artists
   | 'serenity_vertical';  // Quiet luxury vertical layout focused on undisturbed negative space and typographic restraint
 
+export type CardBackLayout = 'editorial_split' | 'centered_qr' | 'minimal_statement';
+
+export type CardTypeScale = 'sm' | 'md' | 'lg';
+
 export interface CardFeatures {
   show_en_name?: boolean;       // Toggle English name subtext
   show_sub_org?: boolean;       // Toggle secondary company/foundation name
@@ -96,6 +100,15 @@ export interface CardFeatures {
   custom_bg_color?: string;     // Optional custom HEX background color
   custom_bg_image?: string;     // Optional custom background image Data URL
   font_family?: CardFontId;     // Optional curated Korean/English typography preset
+  accent_color?: string;        // Optional custom ink/accent HEX color (WCAG harmonized)
+  name_scale?: CardTypeScale;   // Optional name typography scale (sm | md | lg)
+  body_scale?: CardTypeScale;   // Optional body/detail typography scale (sm | md | lg)
+  back_layout?: CardBackLayout; // Optional back face layout preset
+  show_back_title?: boolean;    // Toggle back main title
+  show_back_subtitle?: boolean; // Toggle back subtitle/tagline
+  show_back_qr?: boolean;       // Toggle back QR code
+  show_back_website?: boolean;  // Toggle back website URL
+  show_back_address?: boolean;  // Toggle back HQ address
 }
 
 export interface CardData {

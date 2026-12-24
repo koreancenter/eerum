@@ -416,7 +416,16 @@ export const DEFAULT_CARD_FEATURES: CardFeatures = {
   monogram_text: '',
   custom_bg_color: '',
   custom_bg_image: '',
-  font_family: 'default'
+  font_family: 'default',
+  accent_color: '',
+  name_scale: 'md',
+  body_scale: 'md',
+  back_layout: 'editorial_split',
+  show_back_title: true,
+  show_back_subtitle: true,
+  show_back_qr: true,
+  show_back_website: true,
+  show_back_address: true,
 };
 
 export function generateMonogram(name: string, subName?: string): string {
