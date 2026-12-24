@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CardData, CardTheme } from '../types/card';
+import { CardData, CardFeatures, CardTheme } from '../types/card';
 import { generateStandaloneHtml } from '@/utils/cardExporter';
 import { X, Copy, Download, Check, ArrowLeft, Mail } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
@@ -9,6 +9,7 @@ interface ExportModalProps {
   onClose: () => void;
   card: CardData;
   theme?: CardTheme;
+  card_features?: CardFeatures;
   slug?: string;
   isSubModal?: boolean;
   isMyCard?: boolean;
@@ -20,6 +21,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
   card,
   theme = 'pure_white',
+  card_features,
   slug,
   isSubModal = false,
   isMyCard = false,
@@ -31,7 +33,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
   if (!isOpen) return null;
 
-  const htmlCode = generateStandaloneHtml(card, theme);
+  const htmlCode = generateStandaloneHtml(card, theme, { card_features });
   const displaySlug = slug ? `/${slug}` : '/card';
 
   const handleCopy = async () => {

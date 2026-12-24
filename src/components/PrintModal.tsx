@@ -1,8 +1,13 @@
 import React from 'react';
-import { CardData, CardTheme, PrintConfig, PrintLayout, PrintSize } from '../types/card';
+import { CardData, CardFeatures, CardLayoutType, CardTheme, PrintConfig, PrintLayout, PrintSize } from '../types/card';
 import { BusinessCardFront } from './BusinessCardFront';
 import { BusinessCardBack } from './BusinessCardBack';
 import { THEMES } from './ThemeSelector';
+import {
+  METALLIC_THEME_PRESETS,
+  TEXTURE_THEME_PRESETS,
+  getSpecialSurfaceTheme,
+} from '../constants/cardSurfaceThemes';
 import { X, Printer, Info, Layers, ArrowLeft } from 'lucide-react';
 import { useLocale } from '../hooks/useLocale';
 
@@ -13,6 +18,8 @@ interface PrintModalProps {
   config: PrintConfig;
   onConfigChange: (newConfig: PrintConfig) => void;
   isSubModal?: boolean;
+  card_features?: CardFeatures;
+  layout_type?: CardLayoutType;
 }
 
 function formatKoreanThemeLabel(rawLabel: string): string {
@@ -27,6 +34,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   config,
   onConfigChange,
   isSubModal = false,
+  card_features,
+  layout_type,
 }) => {
   const { isEn, t } = useLocale();
   if (!isOpen) return null;
@@ -46,10 +55,13 @@ export const PrintModal: React.FC<PrintModalProps> = ({
   const widthDisplay = isKr ? '90 × 50 mm' : '85 × 55 mm';
   const cardAspectClass = isKr ? 'aspect-[9/5]' : 'aspect-[85/55]';
 
+  const matchedSpecialSurface = getSpecialSurfaceTheme(config.theme);
   const matchedTheme = THEMES.find((themeOption) => themeOption.id === config.theme);
-  const activeThemeLabel = matchedTheme
-    ? (isEn ? matchedTheme.labelEn : formatKoreanThemeLabel(matchedTheme.label))
-    : config.theme;
+  const activeThemeLabel = matchedSpecialSurface
+    ? (isEn ? matchedSpecialSurface.nameEn : matchedSpecialSurface.name)
+    : matchedTheme
+      ? (isEn ? matchedTheme.labelEn : formatKoreanThemeLabel(matchedTheme.label))
+      : config.theme;
 
   // Hairline Crop Marks Simulation
   const CropMarksPreview = () => (
@@ -173,11 +185,27 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                   onChange={(e) => updateConfig({ theme: e.target.value as CardTheme })}
                   className="w-full min-h-[42px] bg-[var(--app-surface-subtle)] border border-[var(--app-border)] rounded-xl px-3 py-2.5 text-[var(--app-text)] font-medium focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)] cursor-pointer"
                 >
-                  {THEMES.map((themeItem) => (
-                    <option key={themeItem.id} value={themeItem.id}>
-                      {isEn ? themeItem.labelEn : formatKoreanThemeLabel(themeItem.label)}
-                    </option>
-                  ))}
+                  <optgroup label={isEn ? 'Paper' : '기본 지류'}>
+                    {THEMES.map((themeItem) => (
+                      <option key={themeItem.id} value={themeItem.id}>
+                        {isEn ? themeItem.labelEn : formatKoreanThemeLabel(themeItem.label)}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={isEn ? 'Metallic' : '메탈릭'}>
+                    {METALLIC_THEME_PRESETS.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {isEn ? item.nameEn : item.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={isEn ? 'Texture' : '텍스처'}>
+                    {TEXTURE_THEME_PRESETS.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {isEn ? item.nameEn : item.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
             </div>
@@ -233,6 +261,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       <BusinessCardFront
                         data={data}
                         theme={config.theme}
+                        card_features={card_features}
+                        layout_type={layout_type}
                         isPrintPreview={true}
                       />
                     </div>
@@ -250,6 +280,8 @@ export const PrintModal: React.FC<PrintModalProps> = ({
                       <BusinessCardBack
                         data={data}
                         theme={config.theme}
+                        card_features={card_features}
+                        layout_type={layout_type}
                         isPrintPreview={true}
                       />
                     </div>

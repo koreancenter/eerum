@@ -248,7 +248,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
       initialStoredThemePref && initialStoredThemePref.customBgColor !== undefined
         ? initialStoredThemePref.customBgColor
         : (activeCard.card_features?.custom_bg_color ?? ''),
-    custom_bg_image: activeCard.card_features?.custom_bg_image ?? ''
+    custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
+    font_family: activeCard.card_features?.font_family ?? 'default'
   }));
 
   // Common Profile Data
@@ -437,7 +438,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
           storedThemePref && storedThemePref.customBgColor !== undefined
             ? storedThemePref.customBgColor
             : (safe.card_features?.custom_bg_color ?? ''),
-        custom_bg_image: safe.card_features?.custom_bg_image ?? ''
+        custom_bg_image: safe.card_features?.custom_bg_image ?? '',
+        font_family: safe.card_features?.font_family ?? 'default'
       });
 
       const currentDynamicCats = loadVaultCategories();
@@ -595,7 +597,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         custom_logo: '',
         monogram_text: '',
         custom_bg_color: recentThemePref?.customBgColor ?? '',
-        custom_bg_image: ''
+        custom_bg_image: '',
+        font_family: 'default'
       });
     } else {
       const origWeb = (activeCard.data.website ?? '').trim();
@@ -631,7 +634,8 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         custom_logo: activeCard.card_features?.custom_logo ?? '',
         monogram_text: activeCard.card_features?.monogram_text ?? '',
         custom_bg_color: activeCard.card_features?.custom_bg_color ?? '',
-        custom_bg_image: activeCard.card_features?.custom_bg_image ?? ''
+        custom_bg_image: activeCard.card_features?.custom_bg_image ?? '',
+        font_family: activeCard.card_features?.font_family ?? 'default'
       });
       setCreationMode(resolveCardCreationMode(activeCard));
     }

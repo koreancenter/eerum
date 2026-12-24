@@ -1,8 +1,14 @@
-import { CardData, CardTheme, StoredCard } from '../types/card';
+import { CardData, CardFeatures, CardTheme, StoredCard } from '../types/card';
 import { sanitizeHtml, escapeHtmlText } from './sanitizeHtml';
 import { CARD_DATA } from '../constants/masterCardData';
 import { APP_BASE_URL } from './cardSerializer';
 import { getCurrentLocale } from '../hooks/useLocale';
+import {
+  getCardFontCssStack,
+  getCardFontStylesheetLinks,
+  resolveCardFont,
+} from '../constants/cardFonts';
+import { getSpecialSurfaceTheme } from '../constants/cardSurfaceThemes';
 
 export interface VCardOptions {
   includeRevision?: boolean;
@@ -23,6 +29,7 @@ function escapeVCardValue(value: string): string {
 export interface HtmlExportOptions {
   includeQr?: boolean;
   theme?: CardTheme;
+  card_features?: CardFeatures;
 }
 
 export class CardExporter {
@@ -217,7 +224,21 @@ export class CardExporter {
     };
 
     const targetTheme = options.theme || theme;
-    const selectedTheme = themeColors[targetTheme] || themeColors.pure_white;
+    const specialSurface = getSpecialSurfaceTheme(targetTheme);
+    const selectedTheme = specialSurface
+      ? {
+          bg: specialSurface.canvasHex,
+          text: specialSurface.accent,
+          textSec: specialSurface.isLight ? 'rgba(28,27,26,0.68)' : 'rgba(250,250,250,0.70)',
+          border: specialSurface.isLight ? 'rgba(28,27,26,0.16)' : 'rgba(255,255,255,0.16)',
+          accent: specialSurface.accent,
+        }
+      : themeColors[targetTheme] || themeColors.pure_white;
+    const cardSurfaceInlineCss = (
+      specialSurface
+        ? specialSurface.exportCss
+        : `background-color: ${selectedTheme.bg};`
+    ).replace(/"/g, '&quot;');
 
     const flipToBackLabel = isEn ? 'Flip to Back' : '뒷면 회전';
     const flipToFrontLabel = isEn ? 'Flip to Front' : '앞면 회전';
@@ -225,6 +246,39 @@ export class CardExporter {
     const shareTextMsg = isEn
       ? `Digital business card of ${[data.organizationKr || primaryOrg, data.titleKr || primaryTitle, data.name || ''].filter(Boolean).join(' ')}.`
       : `${data.organizationKr || ''} ${data.titleKr || ''} ${data.name || ''}의 디지털 명함입니다.`;
+
+    const fontPreset = resolveCardFont(options.card_features?.font_family);
+    const customFontStack = getCardFontCssStack(fontPreset.id);
+    const defaultFontStack = `'Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'`;
+    const tailwindFontSans = customFontStack
+      ? JSON.stringify(
+          customFontStack
+            .split(',')
+            .map((part) => part.trim().replace(/^['"]|['"]$/g, ''))
+            .filter(Boolean)
+        )
+      : `[${defaultFontStack}]`;
+    const fontLinkUrls =
+      fontPreset.id === 'default'
+        ? [
+            'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css',
+          ]
+        : Array.from(
+            new Set([
+              ...getCardFontStylesheetLinks(fontPreset.id),
+              ...(fontPreset.group === 'en'
+                ? [
+                    'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+                  ]
+                : []),
+            ])
+          );
+    const fontStylesheetTags = fontLinkUrls
+      .map(
+        (href) =>
+          `  <link rel="stylesheet" crossorigin href="${escapeHtmlText(href)}" />`
+      )
+      .join('\n');
 
     return `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'ko'}" class="dark">
@@ -246,13 +300,13 @@ export class CardExporter {
       theme: {
         extend: {
           fontFamily: {
-            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            sans: ${tailwindFontSans},
           }
         }
       }
     }
   </script>
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+${fontStylesheetTags}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <style>
@@ -288,10 +342,10 @@ export class CardExporter {
 
     <!-- 3D Card Object Canvas -->
     <div class="w-full max-w-[360px] sm:max-w-[400px] perspective-1200 cursor-pointer select-none" id="card-wrapper">
-      <div id="card-inner" class="relative w-full aspect-[5/8] rounded-2xl transform-style-3d transition-transform duration-700 shadow-2xl" style="background-color: ${selectedTheme.bg}; border: 1px solid ${selectedTheme.border}; color: ${selectedTheme.text};">
+      <div id="card-inner" class="relative w-full aspect-[5/8] rounded-2xl transform-style-3d transition-transform duration-700 shadow-2xl" style="${cardSurfaceInlineCss} border: 1px solid ${selectedTheme.border}; color: ${selectedTheme.text};">
         
         <!-- CARD FRONT -->
-        <div class="absolute inset-0 w-full h-full p-6 sm:p-7 flex flex-col justify-between backface-hidden rounded-2xl overflow-hidden" style="background-color: ${selectedTheme.bg}; color: ${selectedTheme.text};">
+        <div class="absolute inset-0 w-full h-full p-6 sm:p-7 flex flex-col justify-between backface-hidden rounded-2xl overflow-hidden" style="${cardSurfaceInlineCss} color: ${selectedTheme.text};">
           <div>
             ${subOrgLabel && subOrgLabel !== primaryOrg ? `<p class="text-[10px] tracking-tight font-medium" style="color: ${selectedTheme.textSec};">${escapeHtmlText(subOrgLabel)}</p>` : ''}
             ${primaryOrg ? `<h2 class="text-sm font-semibold tracking-tight">${escapeHtmlText(primaryOrg)}</h2>` : ''}
@@ -321,7 +375,7 @@ export class CardExporter {
         </div>
 
         <!-- CARD BACK -->
-        <div class="absolute inset-0 w-full h-full p-6 sm:p-7 flex flex-col justify-between backface-hidden rotate-y-180 rounded-2xl overflow-hidden" style="background-color: ${selectedTheme.bg}; color: ${selectedTheme.text};">
+        <div class="absolute inset-0 w-full h-full p-6 sm:p-7 flex flex-col justify-between backface-hidden rotate-y-180 rounded-2xl overflow-hidden" style="${cardSurfaceInlineCss} color: ${selectedTheme.text};">
           <div class="my-auto text-center space-y-2">
             <h2 class="text-lg sm:text-xl font-semibold tracking-[0.14em] uppercase">${escapeHtmlText(data.backTitle || primaryOrg || 'EERUM')}</h2>
             <p class="text-[10px] font-medium uppercase tracking-[0.24em]" style="color: ${selectedTheme.textSec};">${escapeHtmlText(data.backSubtitle || data.backTagline || 'ON-DEVICE DIGITAL CARD')}</p>
@@ -425,5 +479,8 @@ export const downloadVCard = (data: CardData = CARD_DATA): void => CardExporter.
 export const generateBatchVCard = (cards: StoredCard[]): string => CardExporter.toBatchVCard(cards);
 export const downloadBatchVCard = (cards: StoredCard[], filename?: string): number =>
   CardExporter.downloadBatchVCard(cards, filename);
-export const generateStandaloneHtml = (data: CardData, theme: CardTheme = 'pure_white'): string =>
-  CardExporter.toStandaloneHtml(data, theme);
+export const generateStandaloneHtml = (
+  data: CardData,
+  theme: CardTheme = 'pure_white',
+  options?: HtmlExportOptions
+): string => CardExporter.toStandaloneHtml(data, theme, options);

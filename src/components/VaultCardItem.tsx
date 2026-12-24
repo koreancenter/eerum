@@ -436,14 +436,32 @@ const VaultCardItemComponent: React.FC<VaultCardItemProps> = ({
   const actionBtnClass = `inline-flex ${baseFooterBtnLayout} ${actionBtnTone}`;
   const desktopOnlyActionBtnClass = `hidden sm:inline-flex ${baseFooterBtnLayout} ${actionBtnTone}`;
 
+  const hasSpecialSurface = Boolean(!customBgHex && !customBgImage && themeStyles.surfaceStyle);
+
   return (
     <article
       style={{
         ...themeHarmony.fallbackCssVars,
-        backgroundColor: customBgHex,
+        backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
       }}
       className={`group relative overflow-hidden rounded-xl border ${surfaceBorderClass} ${themeStyles.cardBg} p-4 sm:p-5 shadow-[var(--app-shadow)] transition-colors duration-150 flex flex-col justify-between gap-3.5 sm:gap-4 min-w-0`}
     >
+      {hasSpecialSurface && (
+        <>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none select-none"
+            style={themeStyles.surfaceStyle}
+          />
+          {themeStyles.rimShadow && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none select-none rounded-[inherit]"
+              style={{ boxShadow: themeStyles.rimShadow }}
+            />
+          )}
+        </>
+      )}
       {customBgImage && (
         <>
           <img

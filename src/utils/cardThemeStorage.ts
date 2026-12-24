@@ -18,6 +18,16 @@ const VALID_CARD_THEMES = new Set<CardTheme>([
   'emerald',
   'sand',
   'slate',
+  'brushed_titanium',
+  'champagne_gold',
+  'rose_bronze',
+  'anodized_graphite',
+  'dark_chrome',
+  'linen_ivory',
+  'washi_hanji',
+  'marble_alabaster',
+  'saffiano_obsidian',
+  'architectural_concrete',
 ]);
 
 export interface StoredCardThemePreference {

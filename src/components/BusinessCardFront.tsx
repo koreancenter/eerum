@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
 import { resolveThemeStyles, normalizeHexColor, generateMonogram, isVerticalLayout } from '../constants/templates';
+import { ensureCardFontLoaded, getCardFontCssStack } from '../constants/cardFonts';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { Check, Copy } from 'lucide-react';
 import { SandboxedCardRenderer } from './SandboxedCardRenderer';
@@ -68,6 +69,26 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
     () => deriveCardThemeHarmony(themeStyles.accent, themeStyles.isLight, themeStyles.canvasHex),
     [themeStyles]
   );
+
+  const selectedFontId = card_features?.font_family;
+  const customFontStack = useMemo(() => getCardFontCssStack(selectedFontId), [selectedFontId]);
+  const customFontClass = customFontStack ? 'card-custom-font' : '';
+  const customFontStyle = useMemo(
+    () =>
+      customFontStack
+        ? ({
+            '--card-font-family': customFontStack,
+            fontFamily: customFontStack,
+          } as React.CSSProperties)
+        : undefined,
+    [customFontStack]
+  );
+
+  useEffect(() => {
+    if (selectedFontId && selectedFontId !== 'default') {
+      ensureCardFontLoaded(selectedFontId);
+    }
+  }, [selectedFontId]);
 
   // Normalized & deduplicated primary vs. secondary/English labels
   const primaryName = (data.name || data.nameKr || '').trim();
@@ -213,16 +234,38 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
     </>
   ) : null;
 
+  const hasSpecialSurface = Boolean(!customBgHex && !customBgImage && themeStyles.surfaceStyle);
+
+  const surfaceLayer = hasSpecialSurface ? (
+    <>
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none select-none"
+        style={themeStyles.surfaceStyle}
+      />
+      {themeStyles.rimShadow && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none select-none rounded-[inherit]"
+          style={{ boxShadow: themeStyles.rimShadow }}
+        />
+      )}
+    </>
+  ) : null;
+
   const textureOverlay = (
     <>
+      {surfaceLayer}
       {backgroundMediaLayer}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-[0.028] mix-blend-overlay"
-        style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
-          backgroundSize: '14px 14px',
-        }}
-      />
+      {!hasSpecialSurface && (
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.028] mix-blend-overlay"
+          style={{
+            backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
+            backgroundSize: '14px 14px',
+          }}
+        />
+      )}
     </>
   );
 
@@ -248,10 +291,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           isPortrait ? 'p-4 sm:p-6' : isPrintPreview ? 'p-4' : 'p-2.5 sm:p-5 md:p-7'
         } ${themeStyles.cardBg} ${
           isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border}`
-        } transition-colors duration-300 font-sans`}
+        } transition-colors duration-300 font-sans ${customFontClass}`}
         style={{
           ...themeHarmony.fallbackCssVars,
-          backgroundColor: customBgHex,
+          ...customFontStyle,
+          backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
           aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
         }}
       >
@@ -411,10 +455,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
       <div
         className={`relative w-full h-full select-none overflow-hidden flex flex-col justify-between p-5 sm:p-7 ${themeStyles.cardBg} ${
           isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border}`
-        } transition-colors duration-300 font-sans`}
+        } transition-colors duration-300 font-sans ${customFontClass}`}
         style={{
           ...themeHarmony.fallbackCssVars,
-          backgroundColor: customBgHex,
+          ...customFontStyle,
+          backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
           aspectRatio: '5 / 8',
         }}
       >
@@ -547,10 +592,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
       <div
         className={`relative w-full h-full select-none overflow-hidden flex flex-col justify-between p-6 sm:p-8 ${themeStyles.cardBg} ${
           isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border}`
-        } transition-colors duration-300 font-sans`}
+        } transition-colors duration-300 font-sans ${customFontClass}`}
         style={{
           ...themeHarmony.fallbackCssVars,
-          backgroundColor: customBgHex,
+          ...customFontStyle,
+          backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
           aspectRatio: '5 / 8',
         }}
       >
@@ -669,10 +715,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           isPortrait ? 'p-4 sm:p-6' : isPrintPreview ? 'p-4' : 'p-2.5 sm:p-5 md:p-7'
         } ${themeStyles.cardBg} ${
           isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border}`
-        } transition-colors duration-300 font-sans`}
+        } transition-colors duration-300 font-sans ${customFontClass}`}
         style={{
           ...themeHarmony.fallbackCssVars,
-          backgroundColor: customBgHex,
+          ...customFontStyle,
+          backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
           aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
         }}
       >
@@ -829,10 +876,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
           isPortrait ? 'p-4 sm:p-6' : isPrintPreview ? 'p-4' : 'p-2.5 sm:p-5 md:p-8'
         } ${themeStyles.cardBg} ${
           isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border}`
-        } transition-colors duration-300 font-sans`}
+        } transition-colors duration-300 font-sans ${customFontClass}`}
         style={{
           ...themeHarmony.fallbackCssVars,
-          backgroundColor: customBgHex,
+          ...customFontStyle,
+          backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
           aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
         }}
       >
@@ -968,10 +1016,11 @@ export const BusinessCardFront: React.FC<BusinessCardFrontProps> = ({
             : 'p-2.5 sm:p-5 md:p-7'
       } ${themeStyles.cardBg} ${
         isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border} shadow-2xl`
-      } transition-colors duration-300 font-sans`}
+      } transition-colors duration-300 font-sans ${customFontClass}`}
       style={{
         ...themeHarmony.fallbackCssVars,
-        backgroundColor: customBgHex,
+        ...customFontStyle,
+        backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
         aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
       }}
     >

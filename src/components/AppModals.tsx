@@ -267,6 +267,8 @@ export const AppModals: React.FC<AppModalsProps> = ({
             config={printConfig}
             onConfigChange={setPrintConfig}
             isSubModal={modals.isFromShare}
+            card_features={activeCard.card_features}
+            layout_type={activeCard.layout_type}
           />
         )}
 
@@ -276,6 +278,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
             onClose={modals.closeExport}
             card={activeCard.data}
             theme={activeCard.theme}
+            card_features={activeCard.card_features}
             slug={activeCard.slug}
             isSubModal={modals.isFromShare}
             isMyCard={Boolean(activeCard.isMyCard)}

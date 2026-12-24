@@ -1,16 +1,20 @@
 import React from 'react';
-import { CardData, PrintConfig } from '../types/card';
+import { CardData, CardFeatures, CardLayoutType, PrintConfig } from '../types/card';
 import { BusinessCardFront } from './BusinessCardFront';
 import { BusinessCardBack } from './BusinessCardBack';
 
 interface PrintSheetProps {
   data: CardData;
   config: PrintConfig;
+  card_features?: CardFeatures;
+  layout_type?: CardLayoutType;
 }
 
 export const PrintSheet: React.FC<PrintSheetProps> = ({
   data,
-  config
+  config,
+  card_features,
+  layout_type,
 }) => {
   const isKr = config.size === 'kr-standard';
   const widthMm = isKr ? '90mm' : '85mm';
@@ -55,7 +59,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
             >
               {config.showCropMarks && <CropMarks />}
               <div className="w-full h-full overflow-hidden">
-                <BusinessCardFront data={data} theme={config.theme} isPrintPreview={true} />
+                <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
               </div>
             </div>
           </div>
@@ -68,7 +72,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
             >
               {config.showCropMarks && <CropMarks />}
               <div className="w-full h-full overflow-hidden">
-                <BusinessCardBack data={data} theme={config.theme} isPrintPreview={true} />
+                <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
               </div>
             </div>
           </div>
@@ -97,7 +101,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
             >
               {config.showCropMarks && <CropMarks />}
               <div className="w-full h-full overflow-hidden">
-                <BusinessCardFront data={data} theme={config.theme} isPrintPreview={true} />
+                <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
               </div>
             </div>
 
@@ -108,7 +112,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
             >
               {config.showCropMarks && <CropMarks />}
               <div className="w-full h-full overflow-hidden">
-                <BusinessCardBack data={data} theme={config.theme} isPrintPreview={true} />
+                <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
               </div>
             </div>
           </div>
@@ -132,7 +136,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
                   style={{ width: widthMm, height: heightMm }}
                   className="relative overflow-hidden print-card-box"
                 >
-                  <BusinessCardFront data={data} theme={config.theme} isPrintPreview={true} />
+                  <BusinessCardFront data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
                 </div>
               ))}
             </div>
@@ -147,7 +151,7 @@ export const PrintSheet: React.FC<PrintSheetProps> = ({
                   style={{ width: widthMm, height: heightMm }}
                   className="relative overflow-hidden print-card-box"
                 >
-                  <BusinessCardBack data={data} theme={config.theme} isPrintPreview={true} />
+                  <BusinessCardBack data={data} theme={config.theme} card_features={card_features} layout_type={layout_type} isPrintPreview={true} />
                 </div>
               ))}
             </div>

@@ -1,5 +1,7 @@
+import type React from 'react';
 import { CardTheme, CardFeatures, CardLayoutType } from '../types/card';
 import { parseHexColor, getContrastRatio } from '../utils/cardThemeHarmony';
+import { getSpecialSurfaceTheme } from './cardSurfaceThemes';
 
 export interface ThemePresetDefinition {
   id: CardTheme;
@@ -191,6 +193,8 @@ export interface ResolvedThemeStyle {
   sheen: string;
   qrBg: string;
   isLight: boolean;
+  surfaceStyle?: React.CSSProperties;
+  rimShadow?: string;
 }
 
 const HARMONIZED_TEXT_PRIMARY =
@@ -255,6 +259,28 @@ export function resolveThemeStyles(
   }
 
   const t = (theme || 'pure_white') as string;
+  const specialSurface = getSpecialSurfaceTheme(t);
+  if (specialSurface) {
+    return {
+      cardBg: '',
+      canvasHex: specialSurface.canvasHex,
+      border: specialSurface.isLight ? HARMONIZED_BORDER_LIGHT : HARMONIZED_BORDER_DARK,
+      textPrimary: HARMONIZED_TEXT_PRIMARY,
+      textSecondary: HARMONIZED_TEXT_SECONDARY,
+      textMuted: HARMONIZED_TEXT_MUTED,
+      accent: specialSurface.accent,
+      accentHairline: HARMONIZED_HAIRLINE,
+      tagline: HARMONIZED_TEXT_PRIMARY,
+      hoverHighlight: HARMONIZED_HOVER,
+      sheen: specialSurface.isLight
+        ? 'from-white/30 via-transparent to-transparent'
+        : 'from-white/[0.06] via-transparent to-transparent',
+      qrBg: specialSurface.qrBg,
+      isLight: specialSurface.isLight,
+      surfaceStyle: specialSurface.surfaceStyle,
+      rimShadow: specialSurface.rimShadow,
+    };
+  }
 
   if (t === 'pure_white' || t === 'cotton') {
     return {
@@ -389,7 +415,8 @@ export const DEFAULT_CARD_FEATURES: CardFeatures = {
   custom_logo: '',
   monogram_text: '',
   custom_bg_color: '',
-  custom_bg_image: ''
+  custom_bg_image: '',
+  font_family: 'default'
 };
 
 export function generateMonogram(name: string, subName?: string): string {

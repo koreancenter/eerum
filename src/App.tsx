@@ -2379,7 +2379,12 @@ export default function App() {
       {modalTargetCard && (
         <LazyErrorBoundary variant="silent" resetKey={modalTargetCard.id}>
           <Suspense fallback={null}>
-            <PrintSheet data={modalTargetCard.data} config={printConfig} />
+            <PrintSheet
+              data={modalTargetCard.data}
+              config={printConfig}
+              card_features={modalTargetCard.card_features}
+              layout_type={modalTargetCard.layout_type}
+            />
           </Suspense>
         </LazyErrorBoundary>
       )}

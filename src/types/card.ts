@@ -1,3 +1,6 @@
+import type { CardFontId } from '../constants/cardFonts';
+export type { CardFontId };
+
 export type CardCreationMode = 'template' | 'custom_html' | 'photo' | 'custom';
 
 export interface BaseCard {
@@ -60,7 +63,21 @@ export type LegacyTheme =
   | 'pure_white' // 7. Warm Champagne Sand (#F5F2EC)
   | 'slate';     // 8. Nordic Mineral Slate
 
-export type CardTheme = ThemePreset | LegacyTheme;
+export type MetallicTheme =
+  | 'brushed_titanium'
+  | 'champagne_gold'
+  | 'rose_bronze'
+  | 'anodized_graphite'
+  | 'dark_chrome';
+
+export type TextureTheme =
+  | 'linen_ivory'
+  | 'washi_hanji'
+  | 'marble_alabaster'
+  | 'saffiano_obsidian'
+  | 'architectural_concrete';
+
+export type CardTheme = ThemePreset | LegacyTheme | MetallicTheme | TextureTheme;
 
 export type CardLayoutType =
   | 'editorial_minimal'   // Asymmetric two-column, Korean/English duality, structured grid
@@ -78,6 +95,7 @@ export interface CardFeatures {
   monogram_text?: string;       // Text monogram fallback (e.g. "PK" or "GP")
   custom_bg_color?: string;     // Optional custom HEX background color
   custom_bg_image?: string;     // Optional custom background image Data URL
+  font_family?: CardFontId;     // Optional curated Korean/English typography preset
 }
 
 export interface CardData {

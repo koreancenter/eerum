@@ -233,6 +233,12 @@
   height: 0 !important;
 }
 
+.card-custom-font,
+.card-custom-font .font-sans,
+.card-custom-font .font-serif {
+  font-family: var(--card-font-family) !important;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .card-interactive-hover:hover {
     transform: scale(1.012);

@@ -6,6 +6,19 @@ import {
   normalizeHexColor,
   resolveThemeStyles,
 } from '../../constants/templates';
+import {
+  CARD_FONT_PRESETS,
+  type CardFontGroup,
+  ensureAllCardFontsLoaded,
+  resolveCardFont,
+} from '../../constants/cardFonts';
+import {
+  type CardThemeCategory,
+  METALLIC_THEME_PRESETS,
+  TEXTURE_THEME_PRESETS,
+  getSpecialSurfaceTheme,
+  getThemeCategory,
+} from '../../constants/cardSurfaceThemes';
 import { ArrowLeft, ArrowRight, ImagePlus, Pipette, Trash2 } from 'lucide-react';
 import { THEME_OPTIONS } from '../CardEditorModal';
 import { APP_BASE_DOMAIN } from '@/utils/cardSerializer';
@@ -75,6 +88,39 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
   const bgImageInputRef = useRef<HTMLInputElement>(null);
   const [isProcessingBgImage, setIsProcessingBgImage] = useState(false);
   const [hoveredLayoutId, setHoveredLayoutId] = useState<CardLayoutType | null>(null);
+  const [fontFilter, setFontFilter] = useState<'all' | 'kr' | 'en'>('all');
+  const [surfaceTab, setSurfaceTab] = useState<CardThemeCategory>(() => getThemeCategory(theme));
+
+  useEffect(() => {
+    ensureAllCardFontsLoaded();
+  }, []);
+
+  const activeFontPreset = resolveCardFont(features.font_family);
+  const visibleFontPresets = CARD_FONT_PRESETS.filter((preset) => {
+    if (fontFilter === 'all') return true;
+    if (preset.group === 'default') return true;
+    if (fontFilter === 'kr') return preset.group === 'kr_sans' || preset.group === 'kr_serif';
+    return preset.group === 'en';
+  });
+
+  const FONT_FILTER_TABS: { id: 'all' | 'kr' | 'en'; label: string; labelEn: string }[] = [
+    { id: 'all', label: '전체', labelEn: 'All' },
+    { id: 'kr', label: '한글 · 국영문', labelEn: 'Korean' },
+    { id: 'en', label: '영문', labelEn: 'English' },
+  ];
+
+  const SURFACE_TABS: { id: CardThemeCategory; label: string; labelEn: string }[] = [
+    { id: 'paper', label: '기본 지류', labelEn: 'Paper' },
+    { id: 'metallic', label: '메탈릭', labelEn: 'Metallic' },
+    { id: 'texture', label: '텍스처', labelEn: 'Texture' },
+  ];
+
+  const getFontGroupLabel = (group: 'default' | CardFontGroup): string => {
+    if (group === 'kr_sans') return isEn ? 'KR Sans' : '고딕';
+    if (group === 'kr_serif') return isEn ? 'KR Serif' : '명조';
+    if (group === 'en') return isEn ? 'English' : '영문';
+    return isEn ? 'Default' : '기본';
+  };
 
   const activeLayoutPreset =
     LAYOUT_PRESETS.find((p) => p.id === (hoveredLayoutId || layoutType)) ||
@@ -82,11 +128,19 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
 
   const resolvedCanvasHex = resolveThemeStyles(theme, features.custom_bg_color).canvasHex;
   const activeCustomHex = normalizeHexColor(features.custom_bg_color);
+  const activeSpecialSurface = !activeCustomHex ? getSpecialSurfaceTheme(theme) : undefined;
+  const activeSurfaceOptions =
+    surfaceTab === 'metallic' ? METALLIC_THEME_PRESETS : TEXTURE_THEME_PRESETS;
   const [hexInput, setHexInput] = useState<string>(activeCustomHex || resolvedCanvasHex);
 
   useEffect(() => {
     setHexInput(activeCustomHex || resolvedCanvasHex);
   }, [activeCustomHex, resolvedCanvasHex]);
+
+  useEffect(() => {
+    if (activeCustomHex) return;
+    setSurfaceTab(getThemeCategory(theme));
+  }, [theme, activeCustomHex]);
 
   const handleSelectPresetTheme = (nextTheme: CardTheme) => {
     onChangeTheme(nextTheme);
@@ -212,89 +266,179 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
       {/* SUB-TAB 1: Curated Materials & Layout */}
       {subTab === 'visual_atelier' && (
         <div className="space-y-5 sm:space-y-6 lg:space-y-7 animate-in fade-in duration-150">
-          {/* Paper & Finish: 5 Swatches + Custom Color Picker/HEX + Background Image Upload */}
+          {/* Paper & Finish: Paper / Metallic / Texture Tabs + Custom Color & Background Image */}
           <section className="space-y-3 sm:space-y-3.5">
-            <h4
-              className="text-xs font-semibold text-[var(--editor-section-title)] tracking-wide inline-block"
-              title={isEn ? '5 curated paper presets, custom HEX/palette color, and background image' : '5종 기본 테마 색상, 사용자 지정 HEX/팔레트 색상 및 배경 이미지 설정'}
-            >
-              {isEn ? 'Paper & Finish' : '지류 및 마감'}
-            </h4>
-
-            {/* Swatch Buttons Only + Custom Color Palette + HEX Input */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {THEME_OPTIONS.map((themeOpt) => {
-                const isSelected = !activeCustomHex && theme === themeOpt.id;
-                const themeLabel = isEn ? themeOpt.description : themeOpt.name;
-                return (
-                  <button
-                    key={themeOpt.id}
-                    type="button"
-                    onClick={() => handleSelectPresetTheme(themeOpt.id)}
-                    title={`${themeLabel} (${themeOpt.dotColor})`}
-                    aria-label={`${themeLabel} (${themeOpt.dotColor})`}
-                    aria-pressed={isSelected}
-                    style={{ backgroundColor: themeOpt.dotColor }}
-                    className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full border cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none ${
-                      isSelected
-                        ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
-                        : 'border-black/15 dark:border-white/20'
-                    }`}
-                  />
-                );
-              })}
-
-              <span className="w-px h-5 bg-[var(--editor-divider)] mx-0.5 shrink-0" aria-hidden="true" />
-
-              {/* Custom Color Palette Picker */}
-              <label
-                title={
-                  activeCustomHex
-                    ? isEn
-                      ? `Custom color (${activeCustomHex}) · Click to change`
-                      : `사용자 지정 색상 (${activeCustomHex}) · 클릭하여 변경`
-                    : isEn
-                      ? 'Pick a custom color from palette'
-                      : '컬러 팔레트에서 사용자 색상 지정'
-                }
-                aria-label={isEn ? 'Pick a custom color from palette' : '컬러 팔레트에서 사용자 색상 지정'}
-                style={{ backgroundColor: activeCustomHex || resolvedCanvasHex }}
-                className={`relative w-9 h-9 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 shrink-0 ${
-                  activeCustomHex
-                    ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
-                    : 'border-dashed border-[var(--editor-input-border-hover)]'
-                }`}
+            <div className="flex items-center justify-between gap-3">
+              <h4
+                className="text-xs font-semibold text-[var(--editor-section-title)] tracking-wide inline-block"
+                title={isEn ? 'Paper presets, luxury metallic & textured finishes, custom HEX color, and background image' : '기본 지류, 메탈릭·텍스처 마감 테마, 사용자 HEX 색상 및 배경 이미지 설정'}
               >
-                <Pipette
-                  className="w-3.5 h-3.5 pointer-events-none"
-                  style={{
-                    color: resolveThemeStyles(theme, activeCustomHex || resolvedCanvasHex).isLight
-                      ? '#1C1B1A'
-                      : '#FAFAFA',
-                  }}
-                />
-                <input
-                  type="color"
-                  value={activeCustomHex || resolvedCanvasHex}
-                  onChange={handleColorPickerChange}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  aria-label={isEn ? 'Color palette' : '컬러 팔레트'}
-                />
-              </label>
+                {isEn ? 'Paper & Finish' : '지류 및 마감'}
+              </h4>
 
-              {/* Direct HEX Input */}
-              <input
-                type="text"
-                maxLength={7}
-                value={hexInput}
-                onChange={handleHexInputChange}
-                onBlur={handleHexInputBlur}
-                placeholder="#F8F7F4"
-                title={isEn ? 'Enter HEX color code directly (e.g. #1A2B3C)' : 'HEX 색상 코드 직접 입력 (예: #1A2B3C)'}
-                aria-label={isEn ? 'Enter HEX color code' : 'HEX 색상 코드 입력'}
-                className="w-[96px] h-10 sm:h-9 px-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] font-mono text-xs uppercase tracking-wider transition-colors"
-              />
+              <div
+                role="tablist"
+                aria-label={isEn ? 'Background finish category' : '배경 테마 유형'}
+                className="inline-flex items-center gap-3 text-[11px]"
+              >
+                {SURFACE_TABS.map((tab) => {
+                  const isActive = surfaceTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSurfaceTab(tab.id)}
+                      className={`pb-0.5 border-b cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                        isActive
+                          ? 'border-[var(--app-accent)] text-[var(--editor-text)] font-semibold'
+                          : 'border-transparent text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                      }`}
+                    >
+                      {isEn ? tab.labelEn : tab.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {surfaceTab === 'paper' ? (
+              /* Classic Paper Swatches + Custom Color Palette + HEX Input */
+              <div className="flex flex-wrap items-center gap-2.5">
+                {THEME_OPTIONS.map((themeOpt) => {
+                  const isSelected = !activeCustomHex && theme === themeOpt.id;
+                  const themeLabel = isEn ? themeOpt.description : themeOpt.name;
+                  return (
+                    <button
+                      key={themeOpt.id}
+                      type="button"
+                      onClick={() => handleSelectPresetTheme(themeOpt.id)}
+                      title={`${themeLabel} (${themeOpt.dotColor})`}
+                      aria-label={`${themeLabel} (${themeOpt.dotColor})`}
+                      aria-pressed={isSelected}
+                      style={{ backgroundColor: themeOpt.dotColor }}
+                      className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full border cursor-pointer transition-transform hover:scale-105 focus-visible:outline-none ${
+                        isSelected
+                          ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+                          : 'border-black/15 dark:border-white/20'
+                      }`}
+                    />
+                  );
+                })}
+
+                <span className="w-px h-5 bg-[var(--editor-divider)] mx-0.5 shrink-0" aria-hidden="true" />
+
+                {/* Custom Color Palette Picker */}
+                <label
+                  title={
+                    activeCustomHex
+                      ? isEn
+                        ? `Custom color (${activeCustomHex}) · Click to change`
+                        : `사용자 지정 색상 (${activeCustomHex}) · 클릭하여 변경`
+                      : isEn
+                        ? 'Pick a custom color from palette'
+                        : '컬러 팔레트에서 사용자 색상 지정'
+                  }
+                  aria-label={isEn ? 'Pick a custom color from palette' : '컬러 팔레트에서 사용자 색상 지정'}
+                  style={{ backgroundColor: activeCustomHex || resolvedCanvasHex }}
+                  className={`relative w-9 h-9 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center cursor-pointer transition-transform hover:scale-105 shrink-0 ${
+                    activeCustomHex
+                      ? 'border-black/25 dark:border-white/25 ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+                      : 'border-dashed border-[var(--editor-input-border-hover)]'
+                  }`}
+                >
+                  <Pipette
+                    className="w-3.5 h-3.5 pointer-events-none"
+                    style={{
+                      color: resolveThemeStyles(theme, activeCustomHex || resolvedCanvasHex).isLight
+                        ? '#1C1B1A'
+                        : '#FAFAFA',
+                    }}
+                  />
+                  <input
+                    type="color"
+                    value={activeCustomHex || resolvedCanvasHex}
+                    onChange={handleColorPickerChange}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                    aria-label={isEn ? 'Color palette' : '컬러 팔레트'}
+                  />
+                </label>
+
+                {/* Direct HEX Input */}
+                <input
+                  type="text"
+                  maxLength={7}
+                  value={hexInput}
+                  onChange={handleHexInputChange}
+                  onBlur={handleHexInputBlur}
+                  placeholder="#F8F7F4"
+                  title={isEn ? 'Enter HEX color code directly (e.g. #1A2B3C)' : 'HEX 색상 코드 직접 입력 (예: #1A2B3C)'}
+                  aria-label={isEn ? 'Enter HEX color code' : 'HEX 색상 코드 입력'}
+                  className="w-[96px] h-10 sm:h-9 px-2.5 rounded-lg bg-[var(--editor-input-bg)] border border-[var(--editor-input-border)] hover:border-[var(--editor-input-border-hover)] focus:outline-none focus:border-[var(--app-accent)] focus:bg-[var(--editor-input-bg-focus)] text-[var(--editor-text)] placeholder:text-[var(--editor-placeholder)] font-mono text-xs uppercase tracking-wider transition-colors"
+                />
+              </div>
+            ) : (
+              /* Luxury Metallic & Tactile Texture Live Swatches */
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                  {activeSurfaceOptions.map((surfaceOpt) => {
+                    const isSelected = !activeCustomHex && theme === surfaceOpt.id;
+                    const displayLabel = isEn ? surfaceOpt.nameEn : surfaceOpt.name;
+                    const displayDesc = isEn ? surfaceOpt.descriptionEn : surfaceOpt.description;
+                    return (
+                      <button
+                        key={surfaceOpt.id}
+                        type="button"
+                        onClick={() => handleSelectPresetTheme(surfaceOpt.id)}
+                        aria-pressed={isSelected}
+                        title={`${displayLabel} · ${displayDesc}`}
+                        style={{
+                          backgroundColor: surfaceOpt.canvasHex,
+                          boxShadow: surfaceOpt.rimShadow,
+                        }}
+                        className={`relative h-12 sm:h-11 rounded-lg overflow-hidden border text-left cursor-pointer px-3 flex items-end pb-2 focus-visible:outline-none transition-transform active:scale-[0.98] ${
+                          isSelected
+                            ? 'border-[var(--app-accent)] ring-2 ring-[var(--app-accent)] ring-offset-2 ring-offset-[var(--app-surface)]'
+                            : surfaceOpt.isLight
+                              ? 'border-black/15 hover:border-black/35'
+                              : 'border-white/15 hover:border-white/35'
+                        }`}
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 pointer-events-none"
+                          style={surfaceOpt.surfaceStyle}
+                        />
+                        <span
+                          className="relative z-10 text-[11.5px] font-semibold tracking-tight leading-none truncate"
+                          style={{ color: surfaceOpt.accent }}
+                        >
+                          {displayLabel}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeSpecialSurface && activeSpecialSurface.category === surfaceTab && (
+                  <p
+                    aria-live="polite"
+                    className="text-xs leading-[1.125rem] text-[var(--app-fg-muted,var(--app-text-muted))]"
+                  >
+                    <span className="font-medium text-[var(--editor-text)]">
+                      {isEn ? activeSpecialSurface.nameEn : activeSpecialSurface.name}
+                    </span>
+                    <span className="mx-1.5 opacity-50" aria-hidden="true">
+                      ·
+                    </span>
+                    <span>
+                      {isEn ? activeSpecialSurface.descriptionEn : activeSpecialSurface.description}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Background Image Upload */}
             <div className="pt-0.5">
@@ -420,6 +564,96 @@ export const TemplateModeEditor: React.FC<TemplateModeEditorProps> = ({
                 <span>{isEn ? activeLayoutPreset.descriptionEn : activeLayoutPreset.description}</span>
               </p>
             )}
+          </section>
+
+          {/* Typography: High-Readability Korean & English Font Selector */}
+          <section className="border-t border-[var(--editor-divider)] pt-4 sm:pt-6 space-y-3 sm:space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="text-xs font-semibold text-[var(--editor-section-title)] tracking-wide inline-block">
+                {isEn ? 'Typography' : '서체'}
+              </h4>
+
+              <div
+                role="tablist"
+                aria-label={isEn ? 'Filter fonts by script' : '서체 언어 필터'}
+                className="inline-flex items-center gap-3 text-[11px]"
+              >
+                {FONT_FILTER_TABS.map((tab) => {
+                  const isActive = fontFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setFontFilter(tab.id)}
+                      className={`pb-0.5 border-b cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)] ${
+                        isActive
+                          ? 'border-[var(--app-accent)] text-[var(--editor-text)] font-semibold'
+                          : 'border-transparent text-[var(--editor-muted)] hover:text-[var(--editor-text)] font-medium'
+                      }`}
+                    >
+                      {isEn ? tab.labelEn : tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+              {visibleFontPresets.map((preset) => {
+                const isSelected = activeFontPreset.id === preset.id;
+                const displayName = isEn ? preset.nameEn : preset.name;
+                const displaySample = isEn ? preset.sampleTextEn : preset.sampleText;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() =>
+                      onChangeFeatures((prev) => ({
+                        ...prev,
+                        font_family: preset.id,
+                      }))
+                    }
+                    aria-pressed={isSelected}
+                    title={isEn ? preset.descriptionEn : preset.description}
+                    className={`px-3 py-2.5 rounded-lg border text-left cursor-pointer flex flex-col gap-0.5 min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--app-accent)]/50 transition-colors ${
+                      isSelected
+                        ? 'bg-[var(--app-highlight)] border-[var(--app-accent)] ring-1 ring-[var(--app-accent)]/35'
+                        : 'bg-[var(--editor-control-bg)] border-[var(--editor-control-border)] hover:border-[var(--editor-input-border-hover)]'
+                    }`}
+                  >
+                    <span
+                      style={preset.cssFamily ? { fontFamily: preset.cssFamily } : undefined}
+                      className="text-sm sm:text-[15px] font-semibold tracking-tight text-[var(--editor-text)] leading-snug truncate"
+                    >
+                      {displaySample}
+                    </span>
+                    <span className="flex items-center justify-between gap-1.5 min-w-0">
+                      <span className="text-[11px] font-medium text-[var(--editor-label)] truncate">
+                        {displayName}
+                      </span>
+                      <span className="text-[10px] text-[var(--editor-muted)] shrink-0">
+                        {getFontGroupLabel(preset.group)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <p
+              aria-live="polite"
+              className="text-xs leading-[1.125rem] text-[var(--app-fg-muted,var(--app-text-muted))]"
+            >
+              <span className="font-medium text-[var(--editor-text)]">
+                {isEn ? activeFontPreset.nameEn : activeFontPreset.name}
+              </span>
+              <span className="mx-1.5 opacity-50" aria-hidden="true">
+                ·
+              </span>
+              <span>{isEn ? activeFontPreset.descriptionEn : activeFontPreset.description}</span>
+            </p>
           </section>
 
           <div className="border-t border-[var(--editor-divider)] pt-4 flex items-center justify-between">

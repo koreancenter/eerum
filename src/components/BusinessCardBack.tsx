@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import QRCode from 'qrcode';
 import { CardData, CardTheme, CardOrientation, CardLayoutType, CardFeatures } from '../types/card';
 import { resolveThemeStyles, normalizeHexColor, isVerticalLayout } from '../constants/templates';
+import { ensureCardFontLoaded, getCardFontCssStack } from '../constants/cardFonts';
 import { deriveCardThemeHarmony } from '../utils/cardThemeHarmony';
 import { SandboxedCardRenderer } from './SandboxedCardRenderer';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
@@ -56,8 +57,29 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
     [themeStyles]
   );
   const isLight = themeStyles.isLight;
+  const hasSpecialSurface = Boolean(!customBgHex && !customBgImage && themeStyles.surfaceStyle);
   const isVerticalCard = isVerticalLayout(layout_type);
   const isPortrait = isVerticalCard || orientation === 'portrait';
+
+  const selectedFontId = card_features?.font_family;
+  const customFontStack = useMemo(() => getCardFontCssStack(selectedFontId), [selectedFontId]);
+  const customFontClass = customFontStack ? 'card-custom-font' : '';
+  const customFontStyle = useMemo(
+    () =>
+      customFontStack
+        ? ({
+            '--card-font-family': customFontStack,
+            fontFamily: customFontStack,
+          } as React.CSSProperties)
+        : undefined,
+    [customFontStack]
+  );
+
+  useEffect(() => {
+    if (selectedFontId && selectedFontId !== 'default') {
+      ensureCardFontLoaded(selectedFontId);
+    }
+  }, [selectedFontId]);
 
   const safeWebsiteUrl = useMemo(() => sanitizeExternalUrl(data.website), [data.website]);
 
@@ -161,13 +183,31 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
           : isPrintPreview
             ? 'p-4'
             : 'p-2.5 sm:p-5 md:p-8'
-      } ${themeStyles.cardBg} ${isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border} shadow-2xl`} transition-colors duration-300 font-sans`}
+      } ${themeStyles.cardBg} ${isPrintPreview || hideBorder ? 'border-0' : `border ${themeStyles.border} shadow-2xl`} transition-colors duration-300 font-sans ${customFontClass}`}
       style={{
         ...themeHarmony.fallbackCssVars,
-        backgroundColor: customBgHex,
+        ...customFontStyle,
+        backgroundColor: customBgHex || (hasSpecialSurface ? themeStyles.canvasHex : undefined),
         aspectRatio: isPortrait ? '5 / 8' : '9 / 5',
       }}
     >
+      {hasSpecialSurface && (
+        <>
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none select-none"
+            style={themeStyles.surfaceStyle}
+          />
+          {themeStyles.rimShadow && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none select-none rounded-[inherit]"
+              style={{ boxShadow: themeStyles.rimShadow }}
+            />
+          )}
+        </>
+      )}
+
       {customBgImage && (
         <>
           <img
@@ -186,14 +226,15 @@ export const BusinessCardBack: React.FC<BusinessCardBackProps> = ({
         </>
       )}
 
-      {/* Subtle fine art paper grain texture */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-[0.028] mix-blend-overlay"
-        style={{
-          backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
-          backgroundSize: '14px 14px'
-        }}
-      />
+      {!hasSpecialSurface && (
+        <div
+          className="absolute inset-0 pointer-events-none opacity-[0.028] mix-blend-overlay"
+          style={{
+            backgroundImage: 'radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)',
+            backgroundSize: '14px 14px'
+          }}
+        />
+      )}
 
       {/* Center Statement: Main Title & Sub-Heading */}
       <div className="relative z-10 my-auto py-1 sm:py-2 text-center flex flex-col items-center justify-center space-y-1 sm:space-y-2 px-2">
