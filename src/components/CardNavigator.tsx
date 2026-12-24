@@ -78,7 +78,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
   onModeChange,
   allowModeToggle = false,
 }) => {
-  const { t, isEn } = useLocale();
+  const { t } = useLocale();
   const isVaultVariant = variant === 'vault';
   const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -709,12 +709,11 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                   onOpenShare(activeCard);
                 }
               }}
-              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full inline-flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={t.cardActions.quickQr}
               aria-label={t.cardActions.quickQr}
             >
               <QrCode className="w-4 h-4 stroke-[1.75] shrink-0" />
-              <span>QR</span>
             </button>
 
             <button
@@ -727,12 +726,11 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                   onOpenShare(activeCard);
                 }
               }}
-              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full inline-flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={t.cardActions.nfc}
               aria-label={t.cardActions.nfc}
             >
               <Nfc className="w-4 h-4 stroke-[1.75] shrink-0" />
-              <span>NFC</span>
             </button>
 
             <button
@@ -754,7 +752,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                   onShowToast?.(t.cardActions.linkCopyFailedToast);
                 }
               }}
-              className="min-h-[44px] sm:min-h-[40px] px-3 sm:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-full inline-flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
               title={t.cardActions.copyLink}
               aria-label={t.cardActions.copyLink}
             >
@@ -763,7 +761,6 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
               ) : (
                 <Link2 className="w-4 h-4 stroke-[1.75] shrink-0" />
               )}
-              <span>{copiedCardId === activeCard.id ? (isEn ? 'Copied' : '복사됨') : isEn ? 'Copy' : '복사'}</span>
             </button>
           </div>
 
