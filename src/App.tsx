@@ -25,7 +25,7 @@ import { DEFAULT_VAULT_CATEGORIES } from './utils/categories';
 import { useModalState } from './hooks/useModalState';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useMobileBackNavigation } from './hooks/useMobileBackNavigation';
-import { useCardVault, type ActiveTab } from './hooks/useCardVault';
+import { useCardVault, findMatchingVaultCard, type ActiveTab } from './hooks/useCardVault';
 import { usePublicCardRoute } from './hooks/usePublicCardRoute';
 import { useLocale } from './hooks/useLocale';
 import { toBackupPayloadFromP2P, type P2PVaultTransferPayload } from './utils/p2pSync';
@@ -1563,15 +1563,40 @@ export default function App() {
               </div>
 
               <div className="mt-6 mb-2 flex flex-col items-center gap-3 text-center">
-                {/* Save Shared Card to Internal Vault Action */}
-                <button
-                  type="button"
-                  onClick={() => vault.handleRegisterSharedCardToVault(resolvedPublicCard)}
-                  className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--app-accent-fg)] bg-[var(--app-accent)] hover:opacity-90 transition-all tracking-wide py-2.5 px-5 rounded-xl active:scale-95 cursor-pointer shadow-[var(--app-shadow)]"
-                >
-                  <BookmarkPlus className="w-3.5 h-3.5 stroke-[1.75]" />
-                  <span>{t.onboarding.saveSharedToVault}</span>
-                </button>
+                {/* Save Shared Card to Internal Vault Action (or jump straight to existing copy) */}
+                {(() => {
+                  const existingSavedCopy = vault.activeAccountId
+                    ? findMatchingVaultCard(vault.cards, resolvedPublicCard)
+                    : undefined;
+                  if (existingSavedCopy) {
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleCleanPublicRoute();
+                          setIsSamplePreview(false);
+                          setIsFlipped(false);
+                          setActiveTab('vault');
+                          vault.setSelectedVaultCardId(existingSavedCopy.id);
+                        }}
+                        className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/30 transition-all tracking-wide py-2.5 px-5 rounded-xl active:scale-95 cursor-pointer shadow-sm"
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[2]" />
+                        <span>{locale === 'en' ? 'Already saved in Vault · View' : '이미 보관함에 저장됨 · 보기'}</span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => vault.handleRegisterSharedCardToVault(resolvedPublicCard)}
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--app-accent-fg)] bg-[var(--app-accent)] hover:opacity-90 transition-all tracking-wide py-2.5 px-5 rounded-xl active:scale-95 cursor-pointer shadow-[var(--app-shadow)]"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5 stroke-[1.75]" />
+                      <span>{t.onboarding.saveSharedToVault}</span>
+                    </button>
+                  );
+                })()}
 
                 {/* External Landing Viral CTA: STRICTLY shown ONLY to unauthenticated external visitors */}
                 {isUnauthenticatedExternalVisitor && (
@@ -1941,6 +1966,11 @@ export default function App() {
                   onOpenImportContacts={() => {
                     vault.requireUnlock(() => {
                       modals.openImportContacts();
+                    });
+                  }}
+                  onDropVCardFile={(file) => {
+                    vault.requireUnlock(() => {
+                      modals.openImportContactsWithFile(file);
                     });
                   }}
                   onOpenSync={modals.openSync}

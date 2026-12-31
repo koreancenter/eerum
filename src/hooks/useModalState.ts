@@ -27,6 +27,7 @@ export interface ModalManager {
   isResetOpen: boolean;
   isFromShare: boolean;
   isImportContactsOpen: boolean;
+  pendingImportFile: File | null;
   isBackupOpen: boolean;
   backupInitialTab: BackupModalTab;
   isCreateAccountOpen: boolean;
@@ -52,6 +53,7 @@ export interface ModalManager {
   openScan: (cardToEdit?: StoredCard | null) => void;
   closeScan: () => void;
   openImportContacts: () => void;
+  openImportContactsWithFile: (file: File) => void;
   closeImportContacts: () => void;
   openEditor: (card?: StoredCard | null, isCreating?: boolean) => void;
   closeEditor: () => void;
@@ -104,6 +106,7 @@ export function useModalState(): ModalManager {
   const [isResetOpen, setIsResetOpen] = useState(false);
   const [isFromShare, setIsFromShare] = useState(false);
   const [isImportContactsOpen, setIsImportContactsOpen] = useState(false);
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
   const [backupInitialTab, setBackupInitialTab] = useState<BackupModalTab>('export');
   const [isCreateAccountOpen, setIsCreateAccountOpen] = useState(false);
@@ -239,8 +242,18 @@ export function useModalState(): ModalManager {
     setIsScanOpen(false);
     setScanEditingCard(null);
   }, []);
-  const openImportContacts = useCallback(() => setIsImportContactsOpen(true), []);
-  const closeImportContacts = useCallback(() => setIsImportContactsOpen(false), []);
+  const openImportContacts = useCallback(() => {
+    setPendingImportFile(null);
+    setIsImportContactsOpen(true);
+  }, []);
+  const openImportContactsWithFile = useCallback((file: File) => {
+    setPendingImportFile(file);
+    setIsImportContactsOpen(true);
+  }, []);
+  const closeImportContacts = useCallback(() => {
+    setIsImportContactsOpen(false);
+    setPendingImportFile(null);
+  }, []);
 
   const openEditor = useCallback((cardToEdit?: StoredCard | null, creating = false) => {
     setEditingCard(cardToEdit || null);
@@ -299,6 +312,7 @@ export function useModalState(): ModalManager {
     setIsScanOpen(false);
     setScanEditingCard(null);
     setIsImportContactsOpen(false);
+    setPendingImportFile(null);
     setIsEditorOpen(false);
     setIsSyncOpen(false);
     setP2pReceiveRoomId(null);
@@ -324,6 +338,7 @@ export function useModalState(): ModalManager {
     isScanOpen,
     scanEditingCard,
     isImportContactsOpen,
+    pendingImportFile,
     isEditorOpen,
     isCreatingCard,
     editingCard,
@@ -357,6 +372,7 @@ export function useModalState(): ModalManager {
     openScan,
     closeScan,
     openImportContacts,
+    openImportContactsWithFile,
     closeImportContacts,
     openEditor,
     closeEditor,

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import {
   X,
   Upload,
@@ -27,6 +27,7 @@ export interface ImportContactsModalProps {
   categories: string[];
   showToast?: (msg: string) => void;
   embedded?: boolean;
+  initialFile?: File | null;
 }
 
 // Sample vCard data for immediate testing
@@ -82,6 +83,7 @@ export const ImportContactsModal: React.FC<ImportContactsModalProps> = ({
   categories,
   showToast = () => {},
   embedded = false,
+  initialFile = null,
 }) => {
   const { isEn, t } = useLocale();
   const [contacts, setContacts] = useState<ParsedContact[]>([]);
@@ -172,6 +174,27 @@ export const ImportContactsModal: React.FC<ImportContactsModalProps> = ({
     },
     [handleProcessVCardString]
   );
+
+  // Auto-process an initial .vcf file handed off via Vault drag-and-drop
+  const processedInitialFileRef = useRef<File | null>(null);
+  useEffect(() => {
+    if (!isOpen || !initialFile) {
+      if (!isOpen) {
+        processedInitialFileRef.current = null;
+      }
+      return;
+    }
+    if (processedInitialFileRef.current === initialFile) return;
+    processedInitialFileRef.current = initialFile;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target?.result as string;
+      if (text) {
+        handleProcessVCardString(text, initialFile.name);
+      }
+    };
+    reader.readAsText(initialFile);
+  }, [isOpen, initialFile, handleProcessVCardString]);
 
   // Option B: Native Contact Picker API
   const handleNativeContactPicker = useCallback(async () => {

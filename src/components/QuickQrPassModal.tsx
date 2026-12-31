@@ -47,6 +47,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
   const [isGeneratingWallpaper, setIsGeneratingWallpaper] = useState(false);
   const [isWakeLockActive, setIsWakeLockActive] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isBrightBoost, setIsBrightBoost] = useState(false);
 
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
 
@@ -155,6 +156,13 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Reset bright boost mode when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setIsBrightBoost(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSaveVCard = () => {
@@ -195,33 +203,74 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
     }
   };
 
+  const rootSurfaceClass = isBrightBoost
+    ? 'bg-white text-neutral-950'
+    : 'bg-[var(--app-bg)] text-[var(--app-text)]';
+  const mutedTextClass = isBrightBoost
+    ? 'text-neutral-500 hover:text-neutral-900'
+    : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)]';
+  const iconBtnHoverClass = isBrightBoost
+    ? 'hover:bg-neutral-100 text-neutral-600 hover:text-neutral-950'
+    : 'hover:bg-[var(--app-surface-subtle)] text-[var(--app-text-muted)] hover:text-[var(--app-text)]';
+  const dividerClass = isBrightBoost ? 'border-neutral-200' : 'border-[var(--app-border)]';
+  const activeTabTextClass = isBrightBoost ? 'text-neutral-950 font-semibold' : 'text-[var(--app-text)] font-semibold';
+  const activeTabBarClass = isBrightBoost ? 'bg-neutral-950' : 'bg-[var(--app-accent)]';
+  const wakeLockChipClass = isBrightBoost
+    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+    : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300';
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={t.modals.quickQrAria}
-      className="fixed inset-0 z-50 bg-[var(--app-bg)] text-[var(--app-text)] flex flex-col justify-between overflow-y-auto pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] animate-in fade-in duration-150"
+      className={`fixed inset-0 z-50 ${rootSurfaceClass} flex flex-col justify-between overflow-y-auto pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-colors duration-200 animate-in fade-in`}
     >
       {/* Top Pass Header */}
       <div className="w-full max-w-md mx-auto px-5 pt-3 pb-1 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {isWakeLockActive && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] text-emerald-700 dark:text-emerald-300 font-medium whitespace-nowrap">
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium whitespace-nowrap ${wakeLockChipClass}`}>
               <Sparkles className="w-2.5 h-2.5 shrink-0" />
               <span>{t.modals.quickQrWakeLock}</span>
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-w-[44px] min-h-[44px] -mr-2 rounded-xl flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-          title={t.common.close}
-          aria-label={t.common.close}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1 -mr-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsBrightBoost((prev) => !prev)}
+            aria-pressed={isBrightBoost}
+            className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+              isBrightBoost
+                ? 'bg-neutral-950 text-white hover:bg-neutral-800'
+                : iconBtnHoverClass
+            }`}
+            title={
+              isBrightBoost
+                ? isEn
+                  ? 'Exit bright pass mode'
+                  : '최대 밝기 패스 끄기'
+                : isEn
+                  ? 'Bright pass mode (max white)'
+                  : '최대 밝기 패스 (어두운 현장용)'
+            }
+            aria-label={isEn ? 'Toggle bright pass mode' : '최대 밝기 패스 전환'}
+          >
+            <Sun className="w-4 h-4 stroke-[1.9]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className={`min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center cursor-pointer active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${iconBtnHoverClass}`}
+            title={t.common.close}
+            aria-label={t.common.close}
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Main High-Contrast Pass Body */}
@@ -231,7 +280,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
         <div
           role="tablist"
           aria-label={t.modals.qrTypeAria}
-          className="w-full max-w-[290px] flex items-center justify-center gap-6 border-b border-[var(--app-border)]"
+          className={`w-full max-w-[290px] flex items-center justify-center gap-6 border-b ${dividerClass}`}
         >
           <button
             type="button"
@@ -240,13 +289,13 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             onClick={() => setQrType('url')}
             className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
               qrType === 'url'
-                ? 'text-[var(--app-text)] font-semibold'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                ? activeTabTextClass
+                : `${mutedTextClass} font-medium`
             }`}
           >
             {t.modals.webLinkQr}
             {qrType === 'url' && (
-              <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[var(--app-accent)]" />
+              <span className={`absolute inset-x-0 -bottom-px h-[2px] ${activeTabBarClass}`} />
             )}
           </button>
           <button
@@ -256,19 +305,23 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             onClick={() => setQrType('vcard')}
             className={`relative pb-2.5 text-xs tracking-wide cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none ${
               qrType === 'vcard'
-                ? 'text-[var(--app-text)] font-semibold'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] font-medium'
+                ? activeTabTextClass
+                : `${mutedTextClass} font-medium`
             }`}
           >
             {t.modals.vcardQr}
             {qrType === 'vcard' && (
-              <span className="absolute inset-x-0 -bottom-px h-[2px] bg-[var(--app-accent)]" />
+              <span className={`absolute inset-x-0 -bottom-px h-[2px] ${activeTabBarClass}`} />
             )}
           </button>
         </div>
 
         {/* High-Contrast Scannable QR Plate */}
-        <div className="w-full max-w-[290px] aspect-square bg-white rounded-xl p-4 shadow-[var(--app-shadow)] ring-1 ring-black/5 flex items-center justify-center">
+        <div
+          className={`w-full max-w-[290px] aspect-square bg-white rounded-xl p-4 flex items-center justify-center ${
+            isBrightBoost ? 'ring-1 ring-neutral-200' : 'shadow-[var(--app-shadow)] ring-1 ring-black/5'
+          }`}
+        >
           {qrDataUrl ? (
             <img
               src={qrDataUrl}
@@ -280,7 +333,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
           )}
         </div>
 
-        <p className="text-xs text-[var(--app-text-muted)] font-mono truncate max-w-full px-2">
+        <p className={`text-xs font-mono truncate max-w-full px-2 ${isBrightBoost ? 'text-neutral-600' : 'text-[var(--app-text-muted)]'}`}>
           {qrType === 'url' ? displayUrl : data.phone || data.email || displayUrl}
         </p>
 
@@ -293,7 +346,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
           <button
             type="button"
             onClick={handleSaveVCard}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${iconBtnHoverClass}`}
             title={t.vault.kebabSaveVcf}
             aria-label={t.vault.kebabSaveVcf}
           >
@@ -303,7 +356,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
           <button
             type="button"
             onClick={handleWebShare}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${iconBtnHoverClass}`}
             title={copied ? t.common.copied : t.modals.shareShort}
             aria-label={copied ? t.common.copied : t.modals.shareShort}
           >
@@ -314,7 +367,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             )}
           </button>
 
-          <span className="border-r border-[var(--app-border)] h-3.5 mx-0.5 self-center" aria-hidden="true" />
+          <span className={`border-r ${dividerClass} h-3.5 mx-0.5 self-center`} aria-hidden="true" />
 
           <button
             type="button"
@@ -322,8 +375,10 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             aria-pressed={wallpaperTheme === 'dark'}
             className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
               wallpaperTheme === 'dark'
-                ? 'bg-[var(--app-surface-subtle)] text-[var(--app-text)]'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)]'
+                ? isBrightBoost
+                  ? 'bg-neutral-200/80 text-neutral-950'
+                  : 'bg-[var(--app-surface-subtle)] text-[var(--app-text)]'
+                : iconBtnHoverClass
             }`}
             title={t.modals.darkWallpaper}
             aria-label={t.modals.darkWallpaper}
@@ -337,8 +392,10 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             aria-pressed={wallpaperTheme === 'light'}
             className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
               wallpaperTheme === 'light'
-                ? 'bg-[var(--app-surface-subtle)] text-[var(--app-text)]'
-                : 'text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)]'
+                ? isBrightBoost
+                  ? 'bg-neutral-200/80 text-neutral-950'
+                  : 'bg-[var(--app-surface-subtle)] text-[var(--app-text)]'
+                : iconBtnHoverClass
             }`}
             title={t.modals.lightWallpaper}
             aria-label={t.modals.lightWallpaper}
@@ -350,7 +407,7 @@ export const QuickQrPassModal: React.FC<QuickQrPassModalProps> = ({
             type="button"
             onClick={handleDownloadWallpaper}
             disabled={isGeneratingWallpaper}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--app-text-muted)] hover:text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] active:scale-95 transition-all duration-200 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
+            className={`w-10 h-10 rounded-full flex items-center justify-center active:scale-95 transition-all duration-200 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${iconBtnHoverClass}`}
             title={isGeneratingWallpaper ? t.modals.generatingWallpaper : t.modals.saveWallpaperFull}
             aria-label={t.modals.saveWallpaperFull}
           >

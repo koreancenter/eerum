@@ -93,6 +93,7 @@ interface VaultViewProps {
   onOpenScan: () => void;
   onOpenEditor: () => void;
   onOpenImportContacts?: () => void;
+  onDropVCardFile?: (file: File) => void;
   onOpenSync?: () => void;
   isLocked?: boolean;
   onUnlockRequest?: () => void;
@@ -128,6 +129,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
   onOpenScan,
   onOpenEditor,
   onOpenImportContacts,
+  onDropVCardFile,
   isLocked = false,
   onUnlockRequest,
   onRenameCategory,
@@ -153,6 +155,70 @@ export const VaultView: React.FC<VaultViewProps> = ({
   const cards = useMemo(() => rawCards.filter((c) => !c.isMyCard), [rawCards]);
   const cardsRef = useRef<StoredCard[]>(cards);
   cardsRef.current = cards;
+  const isEn = locale === 'en';
+  const [isDraggingVcf, setIsDraggingVcf] = useState(false);
+  const dragDepthRef = useRef(0);
+
+  const handleVcfDragEnter = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!onDropVCardFile) return;
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepthRef.current += 1;
+      setIsDraggingVcf(true);
+    },
+    [onDropVCardFile]
+  );
+
+  const handleVcfDragOver = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!onDropVCardFile) return;
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+    },
+    [onDropVCardFile]
+  );
+
+  const handleVcfDragLeave = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!onDropVCardFile) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setIsDraggingVcf(false);
+      }
+    },
+    [onDropVCardFile]
+  );
+
+  const handleVcfDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      if (!onDropVCardFile) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepthRef.current = 0;
+      setIsDraggingVcf(false);
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length === 0) return;
+      const vcfFile = files.find(
+        (file) => /\.vcf$/i.test(file.name) || file.type.toLowerCase().includes('vcard')
+      );
+      if (!vcfFile) {
+        onShowToast?.(
+          isEn
+            ? 'Only .vcf contact files can be dropped here.'
+            : '.vcf 연락처 파일만 끌어다 놓을 수 있습니다.'
+        );
+        return;
+      }
+      onDropVCardFile(vcfFile);
+    },
+    [onDropVCardFile, onShowToast, isEn]
+  );
 
   // Non-intrusive Backup Safety Nudge state (disabled in Sample Mode)
   const effectiveTotalCardsCount = totalSavedCardsCount ?? cards.length;
@@ -943,19 +1009,51 @@ export const VaultView: React.FC<VaultViewProps> = ({
     return <LockedAccountView onUnlock={onUnlockRequest} />;
   }
 
+  const vcfDropOverlay = isDraggingVcf ? (
+    <div
+      className="fixed inset-4 z-40 rounded-3xl border-2 border-dashed border-[var(--app-accent)] bg-[var(--app-bg)]/90 backdrop-blur-sm flex items-center justify-center pointer-events-none animate-in fade-in duration-150"
+      aria-live="polite"
+    >
+      <div className="px-6 py-4 rounded-2xl bg-[var(--app-surface)] border border-[var(--app-border)] shadow-[var(--app-shadow)] text-center">
+        <p className="text-sm font-semibold text-[var(--app-text)]">
+          {isEn ? 'Drop .vcf file to import contacts' : '.vcf 파일을 놓아 연락처 가져오기'}
+        </p>
+        <p className="text-xs text-[var(--app-text-muted)] mt-1">
+          {isEn ? 'Duplicate contacts are checked automatically' : '중복 연락처는 자동으로 감지합니다'}
+        </p>
+      </div>
+    </div>
+  ) : null;
+
   if (cards.length === 0) {
     return (
-      <VaultEmptyState
-        variant="onboarding"
-        onOpenImportContacts={onOpenImportContacts}
-        onOpenScan={onOpenScan}
-        onOpenEditor={onOpenEditor}
-      />
+      <div
+        className="w-full relative"
+        onDragEnter={handleVcfDragEnter}
+        onDragOver={handleVcfDragOver}
+        onDragLeave={handleVcfDragLeave}
+        onDrop={handleVcfDrop}
+      >
+        {vcfDropOverlay}
+        <VaultEmptyState
+          variant="onboarding"
+          onOpenImportContacts={onOpenImportContacts}
+          onOpenScan={onOpenScan}
+          onOpenEditor={onOpenEditor}
+        />
+      </div>
     );
   }
 
   return (
-    <div className="w-full max-w-full min-w-0 flex flex-col gap-3 sm:gap-3.5 animate-in fade-in duration-300">
+    <div
+      className="w-full max-w-full min-w-0 flex flex-col gap-3 sm:gap-3.5 animate-in fade-in duration-300 relative"
+      onDragEnter={handleVcfDragEnter}
+      onDragOver={handleVcfDragOver}
+      onDragLeave={handleVcfDragLeave}
+      onDrop={handleVcfDrop}
+    >
+      {vcfDropOverlay}
       {/* 2-Row Header Layout (Row 1: Section Title & Combined Action Bar with Search, Row 2: Category Filter Chips) */}
       <VaultToolbar
         cardsCount={cards.length}

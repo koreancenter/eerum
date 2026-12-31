@@ -76,6 +76,58 @@ function markOnboardingImportPromptDone(accountId?: string | null): void {
   }
 }
 
+const PENDING_HANDOFF_STORAGE_KEY = 'eerum_pending_handoff_card_v1';
+
+export function findMatchingVaultCard(
+  cards: StoredCard[],
+  sourceCard: StoredCard
+): StoredCard | undefined {
+  const srcName = (sourceCard.data.name || sourceCard.data.nameKr || '').trim().toLowerCase();
+  const srcPhone = (sourceCard.data.phone || '').replace(/\D+/g, '');
+  const srcEmail = (sourceCard.data.email || '').trim().toLowerCase();
+  if (!srcName && !srcPhone && !srcEmail) return undefined;
+
+  return cards.find((c) => {
+    if (c.isMyCard) return false;
+    const name = (c.data.name || c.data.nameKr || '').trim().toLowerCase();
+    const phone = (c.data.phone || '').replace(/\D+/g, '');
+    const email = (c.data.email || '').trim().toLowerCase();
+    if (srcName && name === srcName && srcPhone && phone === srcPhone) return true;
+    if (srcName && name === srcName && srcEmail && email === srcEmail) return true;
+    if (srcName && name === srcName && !srcPhone && !srcEmail && !phone && !email) return true;
+    return false;
+  });
+}
+
+function stashPendingHandoffCard(card: StoredCard): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const sanitized = sanitizeCardForVault(card);
+    window.sessionStorage.setItem(PENDING_HANDOFF_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch {
+    // Ignore sessionStorage quota or privacy mode errors
+  }
+}
+
+function consumePendingHandoffCard(): StoredCard | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_HANDOFF_STORAGE_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(PENDING_HANDOFF_STORAGE_KEY);
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || !('data' in parsed)) return null;
+    return sanitizeCardForVault(parsed as StoredCard);
+  } catch {
+    try {
+      window.sessionStorage.removeItem(PENDING_HANDOFF_STORAGE_KEY);
+    } catch {
+      // Ignore removal error
+    }
+    return null;
+  }
+}
+
 export type ActiveTab = 'my-card' | 'vault';
 
 export interface UseCardVaultOptions {
@@ -219,30 +271,69 @@ export function useCardVault({
   }, [activeAccountId, unlockApp, showToast]);
 
   const hydrateSignedInAccount = useCallback(
-    (account: LocalAccountMeta, hydratedCards: StoredCard[]) => {
+    (account: LocalAccountMeta, hydratedCards: StoredCard[]): boolean => {
       clearScheduledAutoBackup();
+      const pendingHandoff = consumePendingHandoffCard();
+      let nextCards = hydratedCards;
+      let handoffSavedCard: StoredCard | null = null;
+
+      if (pendingHandoff) {
+        const existingCopy = findMatchingVaultCard(hydratedCards, pendingHandoff);
+        const isolatedVaultId =
+          existingCopy?.id ||
+          `vault-card-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        handoffSavedCard = sanitizeCardForVault(pendingHandoff, {
+          id: isolatedVaultId,
+          category: existingCopy?.category || pendingHandoff.category || 'VIP 파트너',
+          notes: existingCopy?.notes || pendingHandoff.notes || '',
+          interactionCount: existingCopy?.interactionCount ?? pendingHandoff.interactionCount,
+          lastInteractedAt: existingCopy?.lastInteractedAt ?? new Date().toISOString(),
+        });
+        saveCardThemePreference(
+          handoffSavedCard.id,
+          handoffSavedCard.theme,
+          handoffSavedCard.card_features?.custom_bg_color
+        );
+        nextCards = existingCopy
+          ? hydratedCards.map((c) => (!c.isMyCard && c.id === existingCopy.id ? handoffSavedCard! : c))
+          : [handoffSavedCard, ...hydratedCards];
+      }
+
       setActiveAccountId(account.id);
       setAccountsList(listLocalAccounts());
-      setCards(hydratedCards);
-      const myList = hydratedCards.filter((c) => c.isMyCard);
+      setCards(nextCards);
+      const myList = nextCards.filter((c) => c.isMyCard);
       const nextDefault = myList.find((c) => c.isDefault) || myList[0];
       setSelectedMyCardId(nextDefault?.id || '');
-      setSelectedVaultCardId(null);
+      setSelectedVaultCardId(handoffSavedCard?.id || null);
       setModalTargetCardId(null);
       setCardPendingDelete(null);
       setShowOnboardingImportPrompt(false);
       setIsSamplePreview(false);
       setIsFlipped(false);
-      setActiveTab(myList.length === 0 && hydratedCards.length > 0 ? 'vault' : 'my-card');
+      if (handoffSavedCard) {
+        onCleanPublicRoute();
+        setActiveTab('vault');
+        showToast(
+          getTranslations().toasts.sharedCardSaved(
+            handoffSavedCard.data.name || handoffSavedCard.data.nameKr || getTranslations().common.cardFallback
+          )
+        );
+      } else {
+        setActiveTab(myList.length === 0 && nextCards.length > 0 ? 'vault' : 'my-card');
+      }
       rawRefreshPinStatus(account.id);
       unlockApp(account.id);
+      return Boolean(handoffSavedCard);
     },
     [
       clearScheduledAutoBackup,
+      onCleanPublicRoute,
       setIsSamplePreview,
       setIsFlipped,
       setActiveTab,
       rawRefreshPinStatus,
+      showToast,
       unlockApp,
     ]
   );
@@ -251,9 +342,11 @@ export function useCardVault({
     async (params: CreateLocalAccountParams): Promise<LocalAccountActionResult> => {
       const res = await createLocalAccount(params);
       if (res.ok && res.account) {
-        hydrateSignedInAccount(res.account, res.cards || []);
+        const consumedHandoff = hydrateSignedInAccount(res.account, res.cards || []);
         modals.closeCreateAccount();
-        showToast(getTranslations().toasts.accountCreated(res.account.displayName, res.biometricError));
+        if (!consumedHandoff) {
+          showToast(getTranslations().toasts.accountCreated(res.account.displayName, res.biometricError));
+        }
       }
       return res;
     },
@@ -264,9 +357,11 @@ export function useCardVault({
     async (accountId: string, pin?: string): Promise<LocalAccountActionResult> => {
       const res = await loginLocalAccount(accountId, pin);
       if (res.ok && res.account) {
-        hydrateSignedInAccount(res.account, res.cards || []);
+        const consumedHandoff = hydrateSignedInAccount(res.account, res.cards || []);
         modals.closeAll();
-        showToast(getTranslations().toasts.accountSignedIn(res.account.displayName));
+        if (!consumedHandoff) {
+          showToast(getTranslations().toasts.accountSignedIn(res.account.displayName));
+        }
       }
       return res;
     },
@@ -277,9 +372,11 @@ export function useCardVault({
     async (accountId: string): Promise<LocalAccountActionResult> => {
       const res = await loginLocalAccountWithBiometrics(accountId);
       if (res.ok && res.account) {
-        hydrateSignedInAccount(res.account, res.cards || []);
+        const consumedHandoff = hydrateSignedInAccount(res.account, res.cards || []);
         modals.closeAll();
-        showToast(getTranslations().toasts.accountBioSignedIn(res.account.displayName));
+        if (!consumedHandoff) {
+          showToast(getTranslations().toasts.accountBioSignedIn(res.account.displayName));
+        }
       }
       return res;
     },
@@ -640,18 +737,13 @@ export function useCardVault({
   const handleRegisterSharedCardToVault = useCallback(
     (sourceCard: StoredCard) => {
       if (!activeAccountId) {
+        stashPendingHandoffCard(sourceCard);
         showToast(getTranslations().toasts.sharedCardRequiresAccount);
         modals.openCreateAccount();
         return;
       }
       requireUnlock(() => {
-        const existingVaultCopy = cards.find(
-          (c) =>
-            !c.isMyCard &&
-            c.data.name === sourceCard.data.name &&
-            c.data.phone === sourceCard.data.phone &&
-            c.data.email === sourceCard.data.email
-        );
+        const existingVaultCopy = findMatchingVaultCard(cards, sourceCard);
 
         const isolatedVaultId =
           existingVaultCopy?.id ||

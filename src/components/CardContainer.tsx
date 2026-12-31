@@ -51,6 +51,7 @@ interface CardContainerProps {
   disableSwipe?: boolean;
   showFlipBadge?: boolean;
   onCardClick?: () => void;
+  onLongPress?: () => void;
   onInteraction?: () => void;
 }
 
@@ -64,6 +65,7 @@ interface GestureState {
 }
 
 const SPRING_EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const LONG_PRESS_DELAY_MS = 450;
 
 export const CardContainer: React.FC<CardContainerProps> = ({
   data,
@@ -98,6 +100,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
   disableSwipe = false,
   showFlipBadge = false,
   onCardClick,
+  onLongPress,
   onInteraction,
 }) => {
   const { isEn } = useLocale();
@@ -140,6 +143,9 @@ export const CardContainer: React.FC<CardContainerProps> = ({
   const transitionTimerRef = useRef<number | null>(null);
   const pendingSlideDirRef = useRef<-1 | 0 | 1>(0);
   const isTransitioningRef = useRef(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressOriginRef = useRef<{ pointerId: number; startX: number; startY: number } | null>(null);
+  const longPressFiredRef = useRef(false);
 
   // GPU-composited imperative drag transform without JS spring animation library overhead
   const applyWrapperTransform = useCallback(
@@ -200,8 +206,17 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     isTransitioningRef.current = false;
   }, [cardKey, data, applyWrapperTransform]);
 
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressOriginRef.current = null;
+  }, []);
+
   useEffect(() => {
     return () => {
+      cancelLongPress();
       if (clickResetTimerRef.current !== null) {
         window.clearTimeout(clickResetTimerRef.current);
       }
@@ -209,7 +224,7 @@ export const CardContainer: React.FC<CardContainerProps> = ({
         window.clearTimeout(transitionTimerRef.current);
       }
     };
-  }, []);
+  }, [cancelLongPress]);
 
   const triggerPrevCard = useCallback(() => {
     if (!onSwipePrev || !canGoPrev || isTransitioningRef.current) return;
@@ -416,7 +431,74 @@ export const CardContainer: React.FC<CardContainerProps> = ({
     applyWrapperTransform(0, 280, SPRING_EASE);
   };
 
+  const startLongPress = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!onLongPress || !e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, input, textarea, select, a, [data-no-swipe="true"]')) {
+      return;
+    }
+    cancelLongPress();
+    longPressFiredRef.current = false;
+    longPressOriginRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressOriginRef.current = null;
+      longPressFiredRef.current = true;
+      didSwipeRef.current = true;
+      triggerHapticFeedback(20);
+      onLongPress();
+    }, LONG_PRESS_DELAY_MS);
+  };
+
+  const handleRootPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!disableSwipe) {
+      handlePointerDown(e);
+    }
+    if (onLongPress) {
+      startLongPress(e);
+    }
+  };
+
+  const handleRootPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const origin = longPressOriginRef.current;
+    if (origin && origin.pointerId === e.pointerId) {
+      const dist = Math.hypot(e.clientX - origin.startX, e.clientY - origin.startY);
+      if (dist >= 8) {
+        cancelLongPress();
+      }
+    }
+    if (!disableSwipe) {
+      handlePointerMove(e);
+    }
+  };
+
+  const handleRootPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelLongPress();
+    if (!disableSwipe) {
+      finishGesture(e, false);
+    }
+  };
+
+  const handleRootPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    cancelLongPress();
+    if (!disableSwipe) {
+      finishGesture(e, true);
+    }
+  };
+
   const handleCardSurfaceClick = (e: React.MouseEvent) => {
+    if (longPressFiredRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      longPressFiredRef.current = false;
+      didSwipeRef.current = false;
+      return;
+    }
     if (didSwipeRef.current) {
       e.preventDefault();
       e.stopPropagation();
@@ -489,10 +571,21 @@ export const CardContainer: React.FC<CardContainerProps> = ({
         className={`w-full [perspective:1400px] relative flex justify-center items-center will-change-transform ${
           isDraggingHorizontal ? 'cursor-grabbing' : ''
         }`}
-        onPointerDown={disableSwipe ? undefined : handlePointerDown}
-        onPointerMove={disableSwipe ? undefined : handlePointerMove}
-        onPointerUp={disableSwipe ? undefined : (e) => finishGesture(e, false)}
-        onPointerCancel={disableSwipe ? undefined : (e) => finishGesture(e, true)}
+        onPointerDown={disableSwipe && !onLongPress ? undefined : handleRootPointerDown}
+        onPointerMove={disableSwipe && !onLongPress ? undefined : handleRootPointerMove}
+        onPointerUp={disableSwipe && !onLongPress ? undefined : handleRootPointerUp}
+        onPointerCancel={disableSwipe && !onLongPress ? undefined : handleRootPointerCancel}
+        onPointerLeave={onLongPress ? cancelLongPress : undefined}
+        onContextMenu={
+          onLongPress
+            ? (e) => {
+                const target = e.target as HTMLElement | null;
+                if (!target?.closest('button, input, textarea, select, a')) {
+                  e.preventDefault();
+                }
+              }
+            : undefined
+        }
       >
         {/* Subtle Desktop Prev/Next Carousel Chevrons */}
         {showCarouselControls && canGoPrev && (

@@ -78,7 +78,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
   onModeChange,
   allowModeToggle = false,
 }) => {
-  const { t } = useLocale();
+  const { isEn, t } = useLocale();
   const isVaultVariant = variant === 'vault';
   const containerRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -568,6 +568,11 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                       }
                     }}
                     onOpenShare={() => onOpenShare(card)}
+                    onLongPress={
+                      !isVaultVariant && isCenter && onOpenQuickQr
+                        ? () => onOpenQuickQr(card)
+                        : undefined
+                    }
                     orientation={isCenter ? orientation : isVerticalLayout(card.layout_type) ? 'portrait' : 'landscape'}
                     onOrientationChange={isCenter ? setOrientation : undefined}
                     hideActions={true}
@@ -710,7 +715,7 @@ export const CardNavigator: React.FC<CardNavigatorProps> = ({
                 }
               }}
               className="w-11 h-11 sm:w-10 sm:h-10 rounded-full inline-flex items-center justify-center text-[var(--app-text)] hover:bg-[var(--app-surface-subtle)] border border-transparent hover:border-[var(--app-border)] active:scale-95 transition-colors motion-reduce:transition-none cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)]"
-              title={t.cardActions.quickQr}
+              title={`${t.cardActions.quickQr} (${isEn ? 'or hold card' : '또는 명함 길게 누르기'})`}
               aria-label={t.cardActions.quickQr}
             >
               <QrCode className="w-4 h-4 stroke-[1.75] shrink-0" />

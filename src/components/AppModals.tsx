@@ -468,6 +468,7 @@ export const AppModals: React.FC<AppModalsProps> = ({
             onImportCards={handleImport}
             categories={resolvedCategories}
             showToast={showToast}
+            initialFile={modals.pendingImportFile}
           />
         )}
 
