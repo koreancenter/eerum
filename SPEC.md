@@ -207,10 +207,15 @@ CREATE TABLE IF NOT EXISTS wallets (
 ### 7.1 온디바이스 백업 파일 규격
 - **자동 폴더 백업 (`src/utils/localFolderBackup.ts`)**: 사용자가 `File System Access API`로 지정한 폴더(예: `~/eerum-backup`)에 **`eerum-auto-backup.eerum`** 자동 기록. 브라우저 내부 IndexedDB 원본 폴더는 외부에서 직접 접근하지 않습니다.
 - **수동 백업 (`src/utils/vaultBackup.ts`)**: **`eerum-vault-backup-YYYY-MM-DD.eerum`**(암호화) 또는 `.json`(일반) 내보내기/불러오기 지원.
-- **향후 확장 (`roadmap.md`)**: `manifest.json` + 상대 경로 에셋 + `SHA-256` 무결성 + `.lock` 원자적 쓰기 기반 **Local-First Workspace Bundle** 및 **Tailscale 원격 번들 연동**(OS `sshfs` 마운트, `Tailscale Serve` 경량 HTTPS/WebDAV, `Syncthing`).
+- **워크스페이스 번들 (Phases 1~4 완료)**: `manifest.json` + 상대 경로 에셋(`assets/<hash>.<ext>`) + `SHA-256` 무결성 검증 + `.eerum-workspace.lock` 리스 락 + 원자적 쓰기(`assets/`·`data/` 선기록 → `manifest.json` 최종 커밋) + 선택형 패스프레이즈 AEAD 암호화(`AES-GCM 256`) + 명시적 충돌 해결(`양쪽 보관 / 병합 / 덮어쓰기 / 로컬 유지`). Tailscale 원격 연동(`sshfs` OS 마운트, `Tailscale Serve` 경량 HTTPS/WebDAV, `Syncthing`)은 동일 번들 포맷의 선택 확장으로 설계.
 
 ### 7.2 SSR SEO & Search Console 검증 (`server/seoHtml.ts`)
 - **동적 크롤러 엔드포인트**: `server.ts`·`worker.ts` 모두 `/robots.txt` 및 `/sitemap.xml`(공개 명함 최대 **1,000건**, `Cache-Control: public, max-age=86400`) 제공.
 - **상태 코드·인덱싱**: 없는 슬러그/경로는 HTTP `404` + `noindex, nofollow`, 비공개 앱 경로(`/vault`, `/scan`, `/my-card`, `/settings`)는 `200` + `noindex, nofollow`.
 - **소셜·구조화 데이터**: `og:*` + `twitter:image:alt` 동기화, 공개 명함 `Person` JSON-LD `sameAs`에 정규화된 `website`·`linkedinUrl`·`instagramUrl`(중복 제거) 포함.
 - **소유권 인증**: `index.html` `<head>`의 `google-site-verification` 메타 태그 등록 및 환경변수(`GOOGLE_SITE_VERIFICATION`) 중복 주입 방지 처리.
+
+### 7.3 신뢰 경계 · 공급망/확장 프로그램 리스크 · 검증 (`scripts/test-workspace-bundle.ts`)
+- **웹 호스팅 PWA 및 확장 프로그램 리스크**: 브라우저 확장 프로그램은 동일 출처 DOM과 복호화된 메모리에 접근할 수 있으므로, 공용 PC나 신뢰할 수 없는 확장 환경에서는 패스프레이즈 AEAD 암호화 번들을 사용하고 외부 CDN 동적 스크립트(`localOcr.ts`)는 추후 로컬 번들링/SRI 고정을 권장합니다.
+- **향후 외부 API(BYOK 등) 연동 원칙**: 평문 API 키·OAuth 토큰은 번들에 절대 포함하지 않으며(`stripSecretsDeep`), 외부 서버로 데이터를 전송하기 전 반드시 전송 대상·범위 경고 및 명시적 사용자 동의를 거칩니다.
+- **자동 시나리오 검증**: `npx tsx --test scripts/test-workspace-bundle.ts`로 시크릿 제거, 상대 경로 탈출 차단, `SHA-256` 변조 감지, 저장 중 USB 연결 끊김(이전 `manifest.json` 보존), 활성/만료/손상 `.lock` 보호 및 복구, AEAD 복호화 실패 차단, 다중 기기 충돌 해결을 검증합니다.

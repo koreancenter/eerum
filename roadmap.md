@@ -69,14 +69,16 @@
 - **애플리케이션 레벨 리스 락(`.eerum-workspace.lock`)**: `deviceId`, `sessionId`, `TTL 하트비트`(90초/25초) 기록. 활성/만료(stale)/손상(corrupt) 락은 무음으로 덮어쓰지 않고 **읽기 전용 전환 또는 명시적 복구 선택 UI** 제공.
 - **짧은 파일 핸들 수명**: 열기→읽기→닫기, 열기→쓰기→닫기 패턴 유지 및 모달 닫기·페이지 이탈 시 소유 락 자동 해제.
 
-#### Phase 3. 클라이언트 암호화 & 클라우드 드라이브 충돌 해결
-- USB·Google Drive 업로드 전 선택형 패스프레이즈 기반 **클라이언트 측 인증 암호화(AEAD / AES-GCM)** 지원.
-- 가져오기 시 로컬 상태 변경 전 `manifest` 스키마와 모든 `SHA-256` 체크섬을 선검증하고, 실패 시 자동 롤백.
-- ID·타임스탬프·해시 충돌 감지 시 조용한 Last-Write-Wins 대신 **양쪽 보관(포크) / 덮어쓰기 / 병합** 충돌 해결 UI 제공.
+#### Phase 3. 클라이언트 암호화 & 클라우드 드라이브 충돌 해결 — ✅ 완료
+- (`src/utils/workspaceBundleCrypto.ts`, `src/utils/workspaceBundleConflict.ts`, `src/components/VaultBackupModal.tsx`)
+- USB·Google Drive 업로드 전 선택형 패스프레이즈 기반 **클라이언트 측 인증 암호화(AEAD / `AES-GCM 256` + `PBKDF2-SHA256 100,000회`)** 지원.
+- 가져오기 시 로컬 상태 변경 전 복호화 인증 태그, `manifest` 스키마, 상대 경로, 모든 섹션·에셋 `SHA-256` 체크섬을 선검증하고 실패 시 즉시 중단하며, 반영 직전 로컬 안전 스냅샷을 자동 생성해 롤백 가능.
+- ID·이메일·전화번호·타임스탬프·콘텐츠 해시 기반 충돌 감지 시 조용한 Last-Write-Wins 대신 **양쪽 보관(포크) / 병합 / 덮어쓰기 / 로컬 유지** 일괄·개별 충돌 해결 UI 제공.
 
-#### Phase 4. 신뢰 경계 안내 & 시나리오 테스트
-- 추후 외부 API(BYOK 등) 연동 시 데이터 전송 경고 UX 명시 및 웹 호스팅 PWA의 공급망·브라우저 확장 프로그램 리스크 문서화.
-- **단위 테스트 시나리오**: 저장 중 연결 끊김(disconnect), 만료 락(stale lock) 감지/복구, 다중 기기 충돌(collision) 병합 검증.
+#### Phase 4. 신뢰 경계 안내 & 시나리오 테스트 — ✅ 완료
+- (`SPEC.md` 7.3절, `src/components/VaultBackupModal.tsx`, `scripts/test-workspace-bundle.ts`)
+- 추후 외부 API(BYOK 등) 연동 시 데이터 전송 경고 UX 원칙과 웹 호스팅 PWA의 공급망·브라우저 확장 프로그램 리스크를 `SPEC.md`에 문서화하고, 번들 내보내기 화면에 공용 PC·확장 환경 암호화 권장 안내(1줄) 추가.
+- **자동 단위/시나리오 테스트(`npx tsx --test scripts/test-workspace-bundle.ts`, 8/8 통과)**: 시크릿 제거, 상대 경로 탈출 차단, `SHA-256` 변조 감지, 저장 중 연결 끊김(이전 `manifest.json` 보존 및 임시 파일 정리), 활성·만료·손상 락 보호/복구, AEAD 복호화 실패 차단, 다중 기기 충돌 해결 검증 완료.
 
 #### 선택 확장. Tailscale 기반 메인 PC 원격 번들 연동
 브라우저가 직접 SSH/`sshfs`를 실행하거나 클라우드 서버가 사설망에 접근할 수는 없으므로, 동일한 **Workspace Bundle 포맷(암호화 + `SHA-256` + 충돌 해결)**을 유지한 채 전송 채널만 아래 3가지로 선택 확장합니다.
