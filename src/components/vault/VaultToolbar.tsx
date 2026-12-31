@@ -17,7 +17,12 @@ import {
   X,
 } from 'lucide-react';
 import type { StoredCard } from '../../types/card';
-import { SORT_OPTIONS, type VaultSortOption } from '../../utils/cardSorting';
+import {
+  SORT_OPTIONS,
+  type VaultQuickFilter,
+  type VaultQuickFilterCounts,
+  type VaultSortOption,
+} from '../../utils/cardSorting';
 import { downloadBatchVCard, downloadCsv } from '../../utils/cardExporter';
 import type { VaultViewMode } from '../VaultView';
 import { useLocale } from '../../hooks/useLocale';
@@ -56,6 +61,9 @@ export interface VaultToolbarProps {
   onTriggerToast: (msg: string) => void;
   isSelectionMode?: boolean;
   onToggleSelectionMode?: () => void;
+  quickFilter?: VaultQuickFilter;
+  quickFilterCounts?: VaultQuickFilterCounts;
+  onQuickFilterChange?: (filter: VaultQuickFilter) => void;
 }
 
 export const VaultToolbar: React.FC<VaultToolbarProps> = ({
@@ -92,6 +100,9 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
   onTriggerToast,
   isSelectionMode = false,
   onToggleSelectionMode,
+  quickFilter = 'all',
+  quickFilterCounts,
+  onQuickFilterChange,
 }) => {
   const { locale, t } = useLocale();
   const isEn = locale === 'en';
@@ -672,6 +683,72 @@ export const VaultToolbar: React.FC<VaultToolbarProps> = ({
           </p>
         )}
       </div>
+
+      {/* Row 4: Lightweight 10-Second Post-Event Cleanup Filter Chips (local-only) */}
+      {cardsCount > 0 && quickFilterCounts && onQuickFilterChange && (() => {
+        const chipDefs: Array<{
+          id: Exclude<VaultQuickFilter, 'all'>;
+          label: string;
+          count: number;
+        }> = [
+          {
+            id: 'recent_7d',
+            label: isEn ? 'Last 7d' : '최근 7일',
+            count: quickFilterCounts.recent_7d,
+          },
+          {
+            id: 'missing_memo',
+            label: isEn ? 'No memo' : '메모 미작성',
+            count: quickFilterCounts.missing_memo,
+          },
+          {
+            id: 'missing_contact',
+            label: isEn ? 'No contact' : '연락처 미확인',
+            count: quickFilterCounts.missing_contact,
+          },
+        ];
+        const visibleChips = chipDefs.filter((c) => c.count > 0 || quickFilter === c.id);
+        if (visibleChips.length === 0) return null;
+
+        return (
+          <div
+            role="group"
+            aria-label={isEn ? 'Quick cleanup filters' : '빠른 정리 필터'}
+            className="flex flex-wrap items-center gap-1.5 pt-0.5"
+          >
+            {visibleChips.map((chip) => {
+              const active = quickFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onQuickFilterChange(active ? 'all' : chip.id)}
+                  className={`h-7 px-2.5 rounded-lg border text-[11px] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--app-accent)] ${
+                    active
+                      ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-transparent font-semibold'
+                      : 'bg-[var(--app-bg)] text-[var(--app-text-muted)] hover:text-[var(--app-text)] border-[var(--app-border)] font-medium'
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span className={`font-mono tabular-nums text-[10px] ${active ? 'opacity-90' : 'opacity-70'}`}>
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+            {quickFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onQuickFilterChange('all')}
+                className="h-7 px-2 rounded-lg text-[11px] text-[var(--app-text-muted)] hover:text-[var(--app-text)] cursor-pointer transition-colors"
+              >
+                {isEn ? 'Reset' : '해제'}
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </header>
   );
 };

@@ -7,7 +7,7 @@ import { ensureCardFontLoaded } from '../constants/cardFonts';
 import { BusinessCardFront } from '../components/BusinessCardFront';
 import { BusinessCardBack } from '../components/BusinessCardBack';
 
-export type CardExportFace = 'front' | 'back' | 'duo';
+export type CardExportFace = 'front' | 'back' | 'duo' | 'sns_square' | 'sns_story';
 
 export interface CardPngExportOptions {
   data: CardData;
@@ -20,6 +20,7 @@ export interface CardPngExportOptions {
   isPhotoCard?: boolean;
   html_front?: string;
   html_back?: string;
+  slug?: string;
   filename?: string;
 }
 
@@ -29,14 +30,21 @@ function buildSafeFilename(name: string | undefined, face: CardExportFace): stri
     .replace(/[^a-zA-Z0-9가-힣_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .toLowerCase();
-  const suffix = face === 'duo' ? 'front-back' : face;
-  return `${cleaned || 'eerum-card'}-${suffix}.png`;
+  const suffixMap: Record<CardExportFace, string> = {
+    front: 'front',
+    back: 'back',
+    duo: 'front-back',
+    sns_square: 'sns-1x1',
+    sns_story: 'sns-9x16',
+  };
+  return `${cleaned || 'eerum-card'}-${suffixMap[face]}.png`;
 }
 
 /**
  * Renders the exact React business card component(s) into an isolated offscreen stage
  * and rasterizes them to a crisp high-resolution PNG file download.
- * Supports single 'front', 'back', or combined side-by-side 'duo' sheet export.
+ * Supports single 'front', 'back', side-by-side 'duo', and SNS mini-card presets
+ * ('sns_square' 1080x1080, 'sns_story' 1080x1920).
  */
 export async function downloadCardAsPng(options: CardPngExportOptions): Promise<void> {
   if (typeof document === 'undefined') return;
@@ -52,18 +60,28 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
     isPhotoCard,
     html_front,
     html_back,
+    slug,
   } = options;
 
   const isVertical = isVerticalLayout(layout_type);
   const cardWidth = isVertical ? 360 : 540;
   const cardHeight = isVertical ? 576 : 300;
   const isDuo = face === 'duo';
+  const isSnsSquare = face === 'sns_square';
+  const isSnsStory = face === 'sns_story';
+  const isSns = isSnsSquare || isSnsStory;
 
   const pad = isDuo ? 48 : 0;
   const gap = isDuo ? 40 : 0;
-  const width = isDuo ? cardWidth * 2 + gap + pad * 2 : cardWidth;
-  const height = isDuo ? cardHeight + pad * 2 : cardHeight;
-  const pixelRatio = isDuo ? 2 : 3;
+  const width = isDuo ? cardWidth * 2 + gap + pad * 2 : isSns ? 540 : cardWidth;
+  const height = isDuo
+    ? cardHeight + pad * 2
+    : isSnsSquare
+      ? 540
+      : isSnsStory
+        ? 960
+        : cardHeight;
+  const pixelRatio = isDuo || isSns ? 2 : 3;
 
   if (card_features?.font_family && card_features.font_family !== 'default') {
     ensureCardFontLoaded(card_features.font_family);
@@ -79,7 +97,7 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
   host.style.pointerEvents = 'none';
   host.style.zIndex = '-1';
   host.style.overflow = 'hidden';
-  if (!isDuo) {
+  if (!isDuo && !isSns) {
     host.style.borderRadius = '16px';
   }
   document.body.appendChild(host);
@@ -111,57 +129,210 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
     });
 
     let element: React.ReactElement;
-    if (isDuo) {
+    if (isDuo || isSns) {
       const themeResolved = resolveThemeStyles(theme, card_features?.custom_bg_color);
-      const studioBg = themeResolved.isLight ? '#ECE8E0' : '#121215';
-      const frameShadow = themeResolved.isLight
+      const isLightStudio = themeResolved.isLight;
+      const studioBg = isLightStudio ? '#ECE8E0' : '#121215';
+      const studioText = isLightStudio ? '#18181B' : '#F4F4F5';
+      const studioMuted = isLightStudio ? '#52525B' : '#A1A1AA';
+      const studioHairline = isLightStudio ? 'rgba(24,24,27,0.12)' : 'rgba(244,244,245,0.14)';
+      const frameShadow = isLightStudio
         ? '0 18px 40px -12px rgba(24, 24, 27, 0.18), 0 0 0 1px rgba(24, 24, 27, 0.08)'
         : '0 22px 48px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08)';
 
-      element = React.createElement(
-        'div',
-        {
-          style: {
-            width: `${width}px`,
-            height: `${height}px`,
-            backgroundColor: studioBg,
-            padding: `${pad}px`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: `${gap}px`,
-            boxSizing: 'border-box',
-          },
-        },
-        React.createElement(
+      if (isDuo) {
+        element = React.createElement(
           'div',
           {
             style: {
-              width: `${cardWidth}px`,
-              height: `${cardHeight}px`,
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow: frameShadow,
-              flexShrink: 0,
+              width: `${width}px`,
+              height: `${height}px`,
+              backgroundColor: studioBg,
+              padding: `${pad}px`,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: `${gap}px`,
+              boxSizing: 'border-box',
             },
           },
-          frontEl
-        ),
-        React.createElement(
+          React.createElement(
+            'div',
+            {
+              style: {
+                width: `${cardWidth}px`,
+                height: `${cardHeight}px`,
+                borderRadius: '16px',
+                overflow: 'hidden',
+                boxShadow: frameShadow,
+                flexShrink: 0,
+              },
+            },
+            frontEl
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                width: `${cardWidth}px`,
+                height: `${cardHeight}px`,
+                borderRadius: '16px',
+                overflow: 'hidden',
+                boxShadow: frameShadow,
+                flexShrink: 0,
+              },
+            },
+            backEl
+          )
+        );
+      } else {
+        // Scale front card gracefully to fit SNS 1:1 (540x540) or 9:16 (540x960) stage
+        const maxStageCardW = isSnsSquare ? (isVertical ? 260 : 444) : isVertical ? 360 : 456;
+        const maxStageCardH = isSnsSquare ? (isVertical ? 340 : 250) : isVertical ? 576 : 260;
+        const scale = Math.min(maxStageCardW / cardWidth, maxStageCardH / cardHeight, 1);
+        const scaledW = Math.round(cardWidth * scale);
+        const scaledH = Math.round(cardHeight * scale);
+        const displayName = (data.nameKr || data.name || '').trim();
+        const displayRole = [
+          (data.titleKr || data.title || '').trim(),
+          (data.organizationKr || data.organization || '').trim(),
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        const displayDomain = (
+          data.websiteDisplay ||
+          (slug ? `eerum.goguma.app/${slug}` : '') ||
+          data.email ||
+          ''
+        ).trim();
+
+        element = React.createElement(
           'div',
           {
             style: {
-              width: `${cardWidth}px`,
-              height: `${cardHeight}px`,
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow: frameShadow,
-              flexShrink: 0,
+              width: `${width}px`,
+              height: `${height}px`,
+              backgroundColor: studioBg,
+              color: studioText,
+              padding: isSnsSquare ? '36px 40px' : '72px 42px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              boxSizing: 'border-box',
+              fontFamily:
+                "-apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', Roboto, sans-serif",
             },
           },
-          backEl
-        )
-      );
+          React.createElement(
+            'div',
+            {
+              style: {
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: '12px',
+                borderBottom: `1px solid ${studioHairline}`,
+                fontSize: '10px',
+                letterSpacing: '0.2em',
+                textTransform: 'uppercase',
+                color: studioMuted,
+                fontWeight: 600,
+              },
+            },
+            React.createElement('span', null, 'EERUM'),
+            React.createElement('span', null, isSnsSquare ? 'PROFILE CARD' : 'DIGITAL CARD')
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                width: `${scaledW}px`,
+                height: `${scaledH}px`,
+                position: 'relative',
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+            },
+            React.createElement(
+              'div',
+              {
+                style: {
+                  width: `${cardWidth}px`,
+                  height: `${cardHeight}px`,
+                  borderRadius: '16px',
+                  overflow: 'hidden',
+                  boxShadow: frameShadow,
+                  transform: `scale(${scale})`,
+                  transformOrigin: 'center center',
+                  flexShrink: 0,
+                },
+              },
+              frontEl
+            )
+          ),
+          React.createElement(
+            'div',
+            {
+              style: {
+                width: '100%',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '5px',
+                paddingTop: '12px',
+                borderTop: `1px solid ${studioHairline}`,
+              },
+            },
+            displayName
+              ? React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontSize: isSnsSquare ? '17px' : '20px',
+                      fontWeight: 700,
+                      letterSpacing: '-0.02em',
+                      color: studioText,
+                    },
+                  },
+                  displayName
+                )
+              : null,
+            displayRole
+              ? React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontSize: isSnsSquare ? '11.5px' : '13px',
+                      color: studioMuted,
+                      fontWeight: 500,
+                    },
+                  },
+                  displayRole
+                )
+              : null,
+            displayDomain
+              ? React.createElement(
+                  'div',
+                  {
+                    style: {
+                      fontSize: '10.5px',
+                      letterSpacing: '0.04em',
+                      color: studioMuted,
+                      opacity: 0.85,
+                      marginTop: '2px',
+                    },
+                  },
+                  displayDomain
+                )
+              : null
+          )
+        );
+      }
     } else {
       element = face === 'front' ? frontEl : backEl;
     }
@@ -169,7 +340,7 @@ export async function downloadCardAsPng(options: CardPngExportOptions): Promise<
     root.render(element);
 
     // Wait for React commit, fonts, QR SVG generation, and any embedded images
-    await new Promise((resolve) => window.setTimeout(resolve, isDuo ? 320 : 260));
+    await new Promise((resolve) => window.setTimeout(resolve, isDuo || isSns ? 320 : 260));
     if (document.fonts && typeof document.fonts.ready?.then === 'function') {
       try {
         await Promise.race([

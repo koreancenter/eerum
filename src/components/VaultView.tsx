@@ -44,7 +44,10 @@ import {
   dismissBackupNudge,
 } from '../utils/vaultBackup';
 import {
+  type VaultQuickFilter,
   type VaultSortOption,
+  computeVaultQuickFilterCounts,
+  matchesVaultQuickFilter,
   sortVaultCards,
 } from '../utils/cardSorting';
 import { useLocale } from '../hooks/useLocale';
@@ -214,6 +217,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
     return '전체';
   });
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [quickFilter, setQuickFilter] = useState<VaultQuickFilter>('all');
   const [viewMode, setViewMode] = useState<VaultViewMode>(() => {
     if (isSampleMode || typeof window === 'undefined') return 'grid';
     try {
@@ -602,17 +606,22 @@ export const VaultView: React.FC<VaultViewProps> = ({
     return counts;
   }, [cards, categories]);
 
-  // Multi-field Korean choseong search + category filter
+  const quickFilterCounts = useMemo(() => computeVaultQuickFilterCounts(cards), [cards]);
+
+  // Multi-field Korean choseong search + category filter + quick cleanup filter
   const filteredCards = useMemo(() => {
     const q = searchQuery.trim();
     const isAllCategories = selectedCategory === '전체';
 
-    if (isAllCategories && !q) {
+    if (isAllCategories && !q && quickFilter === 'all') {
       return cards;
     }
 
     return cards.filter((c) => {
       if (!isAllCategories && c.category !== selectedCategory) {
+        return false;
+      }
+      if (!matchesVaultQuickFilter(c, quickFilter)) {
         return false;
       }
       if (!q) {
@@ -647,7 +656,7 @@ export const VaultView: React.FC<VaultViewProps> = ({
         [d.phone, d.phoneRaw]
       );
     });
-  }, [cards, selectedCategory, searchQuery]);
+  }, [cards, selectedCategory, searchQuery, quickFilter]);
 
   // Automated sorting by interaction frequency, creation date, name, or company
   const sortedCards = useMemo(
@@ -982,6 +991,9 @@ export const VaultView: React.FC<VaultViewProps> = ({
         onTriggerToast={triggerToast}
         isSelectionMode={isSelectionMode}
         onToggleSelectionMode={handleToggleSelectionMode}
+        quickFilter={quickFilter}
+        quickFilterCounts={quickFilterCounts}
+        onQuickFilterChange={setQuickFilter}
       />
 
       {/* Non-Intrusive Single-Line Local-First Backup Reminder */}
@@ -1030,6 +1042,8 @@ export const VaultView: React.FC<VaultViewProps> = ({
           variant="filtered"
           selectedCategory={selectedCategory}
           searchQuery={searchQuery}
+          hasQuickFilter={quickFilter !== 'all'}
+          onResetQuickFilter={() => setQuickFilter('all')}
           onOpenScan={onOpenScan}
         />
       ) : viewMode === 'grid' ? (

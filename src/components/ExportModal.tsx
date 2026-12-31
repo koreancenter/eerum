@@ -90,13 +90,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         isPhotoCard,
         html_front,
         html_back,
+        slug,
       });
       const faceLabel =
         face === 'front'
           ? isEn ? 'front' : '앞면'
           : face === 'back'
             ? isEn ? 'back' : '뒷면'
-            : isEn ? 'front & back' : '앞·뒷면 합성';
+            : face === 'duo'
+              ? isEn ? 'front & back' : '앞·뒷면 합성'
+              : face === 'sns_square'
+                ? isEn ? 'SNS square (1:1)' : 'SNS 정사각 (1:1)'
+                : isEn ? 'SNS story (9:16)' : '스토리 세로 (9:16)';
       onShowToast?.(
         isEn
           ? `Saved ${faceLabel} card image (PNG).`
@@ -121,7 +126,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={t.modals.exportTitle}
-        className="w-full max-w-[500px] max-h-[88dvh] sm:h-[540px] flex flex-col bg-[var(--app-surface)] border border-[var(--app-border)] rounded-3xl overflow-hidden shadow-2xl text-[var(--app-text)]"
+        className="w-full max-w-[500px] max-h-[88dvh] sm:h-[590px] flex flex-col bg-[var(--app-surface)] border border-[var(--app-border)] rounded-3xl overflow-hidden shadow-2xl text-[var(--app-text)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -289,6 +294,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                       {exportingFace === 'duo'
                         ? isEn ? 'Saving' : '저장 중'
                         : isEn ? 'Duo' : '합성'}
+                    </span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={exportingFace !== null}
+                    onClick={() => handleSaveCardPng('sns_square')}
+                    className="h-9 px-2.5 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <ImageDown className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                    <span>
+                      {exportingFace === 'sns_square'
+                        ? isEn ? 'Saving...' : '저장 중...'
+                        : isEn ? 'SNS Profile (1:1)' : 'SNS 프로필 (1:1)'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingFace !== null}
+                    onClick={() => handleSaveCardPng('sns_story')}
+                    className="h-9 px-2.5 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <ImageDown className="w-3.5 h-3.5 text-[var(--app-text-muted)] shrink-0" />
+                    <span>
+                      {exportingFace === 'sns_story'
+                        ? isEn ? 'Saving...' : '저장 중...'
+                        : isEn ? 'Story Card (9:16)' : '스토리 카드 (9:16)'}
                     </span>
                   </button>
                 </div>

@@ -93,6 +93,55 @@ export const filterCardsByScope = (
   return cards.filter((card) => isRecentVaultCard(card, nowMs));
 };
 
+export type VaultQuickFilter = 'all' | 'recent_7d' | 'missing_memo' | 'missing_contact';
+
+export interface VaultQuickFilterCounts {
+  recent_7d: number;
+  missing_memo: number;
+  missing_contact: number;
+}
+
+export const QUICK_RECENT_DAYS = 7;
+
+export function matchesVaultQuickFilter(
+  card: StoredCard,
+  filter: VaultQuickFilter,
+  nowMs: number = Date.now()
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'recent_7d') {
+    const cutoffMs = nowMs - QUICK_RECENT_DAYS * DAY_MS;
+    return getCardCreationTimestamp(card) >= cutoffMs;
+  }
+  if (filter === 'missing_memo') {
+    const hasMemo = Boolean(
+      (card.notes || '').trim() ||
+        (card.memo || '').trim() ||
+        (card.metAt || '').trim() ||
+        (card.metLocation || '').trim()
+    );
+    return !hasMemo;
+  }
+  const hasPhone = Boolean((card.data?.phone || '').trim() || (card.data?.phoneRaw || '').trim());
+  const hasEmail = Boolean((card.data?.email || '').trim());
+  return !hasPhone && !hasEmail;
+}
+
+export function computeVaultQuickFilterCounts(
+  cards: StoredCard[],
+  nowMs: number = Date.now()
+): VaultQuickFilterCounts {
+  let recent_7d = 0;
+  let missing_memo = 0;
+  let missing_contact = 0;
+  for (const card of cards) {
+    if (matchesVaultQuickFilter(card, 'recent_7d', nowMs)) recent_7d += 1;
+    if (matchesVaultQuickFilter(card, 'missing_memo', nowMs)) missing_memo += 1;
+    if (matchesVaultQuickFilter(card, 'missing_contact', nowMs)) missing_contact += 1;
+  }
+  return { recent_7d, missing_memo, missing_contact };
+}
+
 /**
  * Automated ranking score combining interaction frequency and recency/creation date:
  * - Frequently interacted cards receive logarithmic freshness weight (~5 days for 1st tap, ~12 days for 5 taps)

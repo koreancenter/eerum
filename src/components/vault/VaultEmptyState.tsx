@@ -13,11 +13,14 @@ type VaultEmptyStateProps =
       variant: 'filtered';
       selectedCategory: string;
       searchQuery: string;
+      hasQuickFilter?: boolean;
+      onResetQuickFilter?: () => void;
       onOpenScan: () => void;
     };
 
 export const VaultEmptyState: React.FC<VaultEmptyStateProps> = (props) => {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const isEn = locale === 'en';
 
   if (props.variant === 'onboarding') {
     return (
@@ -96,21 +99,36 @@ export const VaultEmptyState: React.FC<VaultEmptyStateProps> = (props) => {
   return (
     <div className="py-20 text-center space-y-3 p-8 rounded-3xl bg-[var(--app-surface)] border border-[var(--app-border)] shadow-[var(--app-shadow)]">
       <p className="text-sm font-semibold text-[var(--app-text)]">
-        {props.selectedCategory !== '전체' && !props.searchQuery.trim()
-          ? t.vault.emptyCategoryTitle(props.selectedCategory)
-          : t.vault.emptySearchTitle}
+        {props.hasQuickFilter
+          ? isEn
+            ? 'No cards match this quick filter'
+            : '선택한 정리 필터에 해당하는 명함이 없습니다'
+          : props.selectedCategory !== '전체' && !props.searchQuery.trim()
+            ? t.vault.emptyCategoryTitle(props.selectedCategory)
+            : t.vault.emptySearchTitle}
       </p>
       <p className="text-xs text-[var(--app-text-muted)]">
         {t.vault.emptyFilteredDesc}
       </p>
-      <button
-        type="button"
-        onClick={props.onOpenScan}
-        className="mt-2 inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-xs font-semibold hover:opacity-90 cursor-pointer"
-      >
-        <Plus className="w-4 h-4 stroke-[2]" />
-        <span>{t.vault.emptyFilteredCta}</span>
-      </button>
+      <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2">
+        {props.hasQuickFilter && props.onResetQuickFilter && (
+          <button
+            type="button"
+            onClick={props.onResetQuickFilter}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] text-xs font-medium cursor-pointer"
+          >
+            <span>{isEn ? 'Clear filter' : '필터 해제'}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={props.onOpenScan}
+          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[var(--app-accent)] text-[var(--app-accent-fg)] text-xs font-semibold hover:opacity-90 cursor-pointer"
+        >
+          <Plus className="w-4 h-4 stroke-[2]" />
+          <span>{t.vault.emptyFilteredCta}</span>
+        </button>
+      </div>
     </div>
   );
 };

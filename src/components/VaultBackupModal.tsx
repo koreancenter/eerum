@@ -21,10 +21,10 @@ import {
   KeyRound,
   Unlink,
   Package,
-  HardDrive,
 } from 'lucide-react';
 import { RemoteBundlePanel } from './backup/RemoteBundlePanel';
 import { ConflictResolutionPanel } from './backup/ConflictResolutionPanel';
+import { StorageHealthFooter } from './backup/StorageHealthFooter';
 import { StoredCard } from '../types/card';
 import { getActiveSessionPin } from '../utils/vaultSession';
 import { verifyPin } from '../utils/pinLock';
@@ -1767,45 +1767,6 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                   </div>
                 </div>
 
-                {storageHealth?.supported && (
-                  <div className="pt-2 border-t border-[var(--app-border)] flex items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--app-text-muted)] min-w-0">
-                      <HardDrive className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">
-                        {storageHealth.usageBytes !== null
-                          ? formatBytesReadable(storageHealth.usageBytes)
-                          : isEn
-                            ? 'Local storage'
-                            : '로컬 저장소'}{' '}
-                        ·{' '}
-                        {storageHealth.persisted
-                          ? isEn
-                            ? 'Persistent'
-                            : '영구 저장소 허용됨'
-                          : isEn
-                            ? 'Standard'
-                            : '일반 저장 모드'}
-                      </span>
-                    </span>
-                    {!storageHealth.persisted && (
-                      <button
-                        type="button"
-                        onClick={() => void handleRequestPersistentStorage()}
-                        disabled={isRequestingPersist}
-                        className="shrink-0 text-[10px] font-semibold underline underline-offset-2 text-[var(--app-text)] hover:opacity-75 disabled:opacity-50 cursor-pointer"
-                      >
-                        {isRequestingPersist
-                          ? isEn
-                            ? 'Requesting...'
-                            : '요청 중...'
-                          : isEn
-                            ? 'Request persist'
-                            : '영구 허용 요청'}
-                      </button>
-                    )}
-                  </div>
-                )}
-
                 <label className="flex items-center gap-2 pt-1 text-[11px] text-[var(--app-text)] cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -2450,6 +2411,17 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Single-line storage health status (usage · persistence · latest backup) */}
+        <StorageHealthFooter
+          isEn={isEn}
+          storageHealth={storageHealth}
+          lastBackupAt={lastBackupAt}
+          lastFolderBackupAt={lastFolderBackupAt}
+          isRequestingPersist={isRequestingPersist}
+          onRequestPersist={() => void handleRequestPersistentStorage()}
+          formatDateTime={formatDateTimeLocalized}
+        />
       </div>
     </div>
   );
