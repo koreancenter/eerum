@@ -21,6 +21,7 @@ import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { loadVaultCategories } from '../utils/categories';
 import { generateOwnerKey } from '../utils/ownerKey';
 import { getCardThemePreference, getMostRecentCardTheme } from '../utils/cardThemeStorage';
+import type { ExtractedCardPalette } from '../utils/cardPaletteExtractor';
 import { useLocale } from '../hooks/useLocale';
 
 export interface CardEditorModalProps {
@@ -223,6 +224,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
   const [creationMode, setCreationMode] = useState<CardCreationMode>(() =>
     resolveCardCreationMode(targetCard)
   );
+  const promotedFromPhotoRef = React.useRef(false);
 
   // Template Mode states
   const [templateSubTab, setTemplateSubTab] = useState<'visual_atelier' | 'identity_profile'>(
@@ -496,6 +498,7 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
         undefined;
       setFrontImageUrl(frontPhoto);
       setBackImageUrl(backPhoto);
+      promotedFromPhotoRef.current = false;
       setPreviewFace('front');
     }
   }, [card, editingCard, initialData, isOpen, isMyCardMode, isCreating]);
@@ -790,8 +793,12 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
       back_image_url: isPhotoMode ? backImageUrl : undefined,
       photo_url: isPhotoMode ? frontImageUrl : undefined,
       back_photo_url: isPhotoMode ? backImageUrl : undefined,
-      scannedImage: isPhotoMode ? frontImageUrl : activeCard.scannedImage,
-      scannedImageBack: isPhotoMode ? backImageUrl : activeCard.scannedImageBack,
+      scannedImage: isPhotoMode
+        ? frontImageUrl
+        : (activeCard.scannedImage || (promotedFromPhotoRef.current ? frontImageUrl : undefined)),
+      scannedImageBack: isPhotoMode
+        ? backImageUrl
+        : (activeCard.scannedImageBack || (promotedFromPhotoRef.current ? backImageUrl : undefined)),
       isPhotoCard: isPhotoMode && Boolean(frontImageUrl)
     };
 
@@ -962,6 +969,19 @@ export const CardEditorModal: React.FC<CardEditorModalProps> = ({
                 category={category}
                 onChangeCategory={setCategory}
                 isMyCardMode={isMyCardMode}
+                onPromoteToTemplate={(palette: ExtractedCardPalette) => {
+                  promotedFromPhotoRef.current = true;
+                  setTheme(palette.baseTheme);
+                  setFeatures((prev) => ({
+                    ...prev,
+                    custom_bg_color: palette.backgroundHex,
+                    accent_color: palette.accentHex,
+                    custom_bg_image: '',
+                  }));
+                  setCreationMode('template');
+                  setTemplateSubTab('visual_atelier');
+                  setPreviewFace('front');
+                }}
               />
             )}
 

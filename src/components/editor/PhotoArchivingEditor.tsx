@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Loader2,
+  Palette,
   QrCode,
   ScanText,
   ShieldCheck,
@@ -13,6 +14,10 @@ import {
 } from 'lucide-react';
 import { CardData } from '../../types/card';
 import { ParsedCardFields, parseBusinessCardText } from '../../utils/parseBusinessCardText';
+import {
+  extractCardPaletteFromImage,
+  type ExtractedCardPalette,
+} from '../../utils/cardPaletteExtractor';
 import { CategorySelectSection, EDITOR_INPUT_CLASS } from './CategorySelectSection';
 import { ProfileFieldsGroup } from './ProfileFieldsGroup';
 import { CardScannerModal, type CardScanOutput } from '../CardScannerModal';
@@ -37,6 +42,7 @@ interface PhotoArchivingEditorProps {
   category?: string;
   onChangeCategory?: (cat: string) => void;
   isMyCardMode?: boolean;
+  onPromoteToTemplate?: (palette: ExtractedCardPalette) => void;
 }
 
 interface ConflictFieldSummary {
@@ -63,6 +69,7 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
   category,
   onChangeCategory,
   isMyCardMode = false,
+  onPromoteToTemplate,
 }) => {
   const { isEn, t } = useLocale();
   const frontInputRef = useRef<HTMLInputElement>(null);
@@ -92,8 +99,55 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
   const [pendingParsed, setPendingParsed] = useState<ParsedCardFields | null>(null);
   const [conflictingFields, setConflictingFields] = useState<ConflictFieldSummary[]>([]);
   const [detectedQr, setDetectedQr] = useState<DetectedQrPayload | null>(null);
+  const [extractedPalette, setExtractedPalette] = useState<ExtractedCardPalette | null>(null);
+  const [isExtractingPalette, setIsExtractingPalette] = useState<boolean>(false);
+  const [paletteError, setPaletteError] = useState<string>('');
 
   const currentImageUrl = activeSide === 'front' ? frontImageUrl : backImageUrl;
+
+  // Automatically sample representative card colors on a tiny local canvas when front photo changes
+  useEffect(() => {
+    if (!frontImageUrl || !onPromoteToTemplate) {
+      setExtractedPalette(null);
+      setPaletteError('');
+      return;
+    }
+    let active = true;
+    setPaletteError('');
+    extractCardPaletteFromImage(frontImageUrl)
+      .then((palette) => {
+        if (active) setExtractedPalette(palette);
+      })
+      .catch(() => {
+        if (active) setExtractedPalette(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [frontImageUrl, onPromoteToTemplate]);
+
+  const handlePromoteToTemplate = async () => {
+    if (!onPromoteToTemplate || !frontImageUrl || isExtractingPalette) return;
+    setPaletteError('');
+    if (extractedPalette) {
+      onPromoteToTemplate(extractedPalette);
+      return;
+    }
+    setIsExtractingPalette(true);
+    try {
+      const palette = await extractCardPaletteFromImage(frontImageUrl);
+      setExtractedPalette(palette);
+      onPromoteToTemplate(palette);
+    } catch {
+      setPaletteError(
+        isEn
+          ? 'Could not sample colors from this image. Try another photo.'
+          : '이미지에서 색상을 추출할 수 없습니다. 다른 사진으로 다시 시도해 주세요.'
+      );
+    } finally {
+      setIsExtractingPalette(false);
+    }
+  };
 
   const resetOcrFeedback = () => {
     setOcrProgress(0);
@@ -619,6 +673,55 @@ export const PhotoArchivingEditor: React.FC<PhotoArchivingEditorProps> = ({
                 </>
               )}
             </button>
+
+            {onPromoteToTemplate && (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={handlePromoteToTemplate}
+                  disabled={isExtractingPalette || isCompressing}
+                  title={
+                    isEn
+                      ? 'Sample background and accent colors locally from the scanned photo and switch to Template mode'
+                      : '외부 전송 없이 사진에서 배경색·강조색을 뽑아 디지털 템플릿으로 전환합니다'
+                  }
+                  className="w-full min-h-[40px] px-3.5 py-2 rounded-xl border border-[var(--editor-control-border)] bg-[var(--app-surface)] hover:bg-[var(--app-highlight)] hover:text-[var(--app-highlight-fg)] hover:border-[var(--editor-input-border-hover)] text-[var(--editor-text)] text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                    {isExtractingPalette ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[var(--app-accent)]" />
+                    ) : (
+                      <Palette className="w-3.5 h-3.5 shrink-0 stroke-[1.75]" />
+                    )}
+                    <span className="truncate">
+                      {isEn
+                        ? 'Upgrade to Digital Template'
+                        : '디지털 템플릿으로 승격 (색상 자동 추출)'}
+                    </span>
+                  </span>
+                  {extractedPalette && (
+                    <span
+                      className="inline-flex items-center gap-1 shrink-0"
+                      aria-hidden="true"
+                    >
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/15 shadow-xs"
+                        style={{ backgroundColor: extractedPalette.backgroundHex }}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-black/15 shadow-xs"
+                        style={{ backgroundColor: extractedPalette.accentHex }}
+                      />
+                    </span>
+                  )}
+                </button>
+                {paletteError && (
+                  <p className="text-[11px] text-amber-800 dark:text-amber-300 px-1">
+                    {paletteError}
+                  </p>
+                )}
+              </div>
+            )}
 
             {isExtracting && (
               <div className="space-y-1.5 px-1">

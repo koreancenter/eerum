@@ -33,6 +33,8 @@ import {
   validateRemoteBundleEndpoint,
 } from '../src/utils/tailscaleRemoteBundle.ts';
 import { isDeviceOnlyKey } from '../src/utils/storagePersistence.ts';
+import { extractPaletteFromPixels } from '../src/utils/cardPaletteExtractor.ts';
+import { getContrastRatio, parseHexColor } from '../src/utils/cardThemeHarmony.ts';
 
 // Minimal 1x1 PNG data URI for asset deduplication & SHA-256 verification tests
 const SAMPLE_PNG_DATA_URI =
@@ -568,6 +570,82 @@ describe('Cloud Sync 2.2 — Zero-Knowledge E2E Encryption', () => {
     assert.equal(isDeviceOnlyKey('eerum_card_sync_id_acc1'), true);
     assert.equal(isDeviceOnlyKey('eerum_card_sync_key_acc1'), true);
     assert.equal(isSecretKeyName('sync_key'), true);
+  });
+});
+
+describe('Card Palette Extractor — 2.3 Stage 3', () => {
+  function fillRect(
+    buf: Uint8ClampedArray,
+    w: number,
+    h: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    r: number,
+    g: number,
+    b: number
+  ) {
+    for (let y = Math.max(0, y0); y < Math.min(h, y1); y += 1) {
+      for (let x = Math.max(0, x0); x < Math.min(w, x1); x += 1) {
+        const i = (y * w + x) * 4;
+        buf[i] = r;
+        buf[i + 1] = g;
+        buf[i + 2] = b;
+        buf[i + 3] = 255;
+      }
+    }
+  }
+
+  it('extracts ivory paper background and chromatic teal accent for light cards', () => {
+    const w = 40;
+    const h = 24;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    fillRect(buf, w, h, 0, 0, w, h, 246, 243, 236); // ivory paper
+    fillRect(buf, w, h, 8, 7, 16, 15, 16, 118, 110); // teal logo mark
+    fillRect(buf, w, h, 18, 10, 32, 13, 30, 30, 34); // dark text
+
+    const palette = extractPaletteFromPixels(buf, w, h);
+    assert.equal(palette.isLightBackground, true);
+    assert.equal(palette.baseTheme, 'pure_white');
+    const bg = parseHexColor(palette.backgroundHex, { r: 0, g: 0, b: 0 });
+    const ac = parseHexColor(palette.accentHex, { r: 0, g: 0, b: 0 });
+    assert.ok(bg.r > 230 && bg.g > 225 && bg.b > 220, `expected light ivory bg, got ${palette.backgroundHex}`);
+    assert.ok(ac.g > ac.r && ac.b > ac.r, `expected teal-ish accent, got ${palette.accentHex}`);
+    assert.ok(getContrastRatio(ac, bg) >= 3.0);
+  });
+
+  it('extracts obsidian background and warm amber accent for dark cards', () => {
+    const w = 40;
+    const h = 24;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    fillRect(buf, w, h, 0, 0, w, h, 18, 20, 24); // dark obsidian card
+    fillRect(buf, w, h, 6, 8, 14, 16, 217, 154, 62); // warm gold/amber accent
+
+    const palette = extractPaletteFromPixels(buf, w, h);
+    assert.equal(palette.isLightBackground, false);
+    assert.equal(palette.baseTheme, 'sumi_ink');
+    const bg = parseHexColor(palette.backgroundHex, { r: 255, g: 255, b: 255 });
+    const ac = parseHexColor(palette.accentHex, { r: 0, g: 0, b: 0 });
+    assert.ok(bg.r < 40 && bg.g < 40 && bg.b < 45, `expected dark bg, got ${palette.backgroundHex}`);
+    assert.ok(ac.r > ac.b, `expected warm accent, got ${palette.accentHex}`);
+    assert.ok(getContrastRatio(ac, bg) >= 3.0);
+  });
+
+  it('handles pure monochrome cards cleanly with readable ink contrast', () => {
+    const w = 32;
+    const h = 20;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    fillRect(buf, w, h, 0, 0, w, h, 250, 250, 250);
+    fillRect(buf, w, h, 8, 8, 24, 12, 24, 24, 27);
+
+    const palette = extractPaletteFromPixels(buf, w, h);
+    assert.equal(palette.isLightBackground, true);
+    assert.equal(palette.baseTheme, 'pure_white');
+    const bg = parseHexColor(palette.backgroundHex, { r: 0, g: 0, b: 0 });
+    const ac = parseHexColor(palette.accentHex, { r: 255, g: 255, b: 255 });
+    assert.ok(getContrastRatio(ac, bg) >= 3.0);
+    assert.ok(palette.swatches.length >= 2);
   });
 });
 
