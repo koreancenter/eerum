@@ -209,7 +209,9 @@ export function buildEmailSignatureHtml(
 
   const isEn = getCurrentLocale() === 'en';
   const qrImageTag =
-    includeQrBadge && options.qrDataUrl && /^data:image\/png;base64,/i.test(options.qrDataUrl)
+    includeQrBadge &&
+    options.qrDataUrl &&
+    /^data:image\/png;base64,[A-Za-z0-9+/=]+$/i.test(options.qrDataUrl)
       ? `<a href="${safeShareUrl}" target="_blank" rel="noopener noreferrer" style="display:block;text-decoration:none;border:0;">` +
         `<img src="${options.qrDataUrl}" width="72" height="72" alt="${safeName} ${isEn ? 'Digital Card QR' : '디지털 명함 QR'}" style="display:block;width:72px;height:72px;border:1px solid ${badgeBorder};border-radius:8px;background:${bgCard};padding:3px;" />` +
         `</a>`

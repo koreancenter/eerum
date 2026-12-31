@@ -25,8 +25,10 @@ const VAULT_VERIFY_PAYLOAD = 'GOGUMA_CARD_VAULT_INTEGRITY_CHECK_TOKEN_v1';
 export function bufferToBase64(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...slice);
   }
   return btoa(binary);
 }

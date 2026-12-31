@@ -1,4 +1,5 @@
 import type { StoredCard } from '../src/types/card.ts';
+import { isValidEncryptedSyncEnvelope } from '../src/types/api.ts';
 import {
   rowToPublicStoredCard,
   type CardAuthRecord,
@@ -6,6 +7,7 @@ import {
   type CardStorageAdapter,
   type CardViewMeta,
   type D1DatabaseLike,
+  type StoredWalletPayload,
   type UpsertCardRecordInput,
 } from './storageTypes.ts';
 
@@ -167,7 +169,7 @@ export class D1StorageAdapter implements CardStorageAdapter {
     return typeof row?.view_count === 'number' ? row.view_count : 0;
   }
 
-  async getWallet(syncId: string): Promise<StoredCard[]> {
+  async getWallet(syncId: string): Promise<StoredWalletPayload> {
     const row = await this.db
       .prepare(SQL_SELECT_WALLET)
       .bind(syncId)
@@ -175,16 +177,17 @@ export class D1StorageAdapter implements CardStorageAdapter {
     if (!row?.cards_json) return [];
     try {
       const parsed = JSON.parse(row.cards_json);
+      if (isValidEncryptedSyncEnvelope(parsed)) return parsed;
       return Array.isArray(parsed) ? (parsed as StoredCard[]) : [];
     } catch {
       return [];
     }
   }
 
-  async saveWallet(syncId: string, cards: StoredCard[]): Promise<void> {
+  async saveWallet(syncId: string, payload: StoredWalletPayload): Promise<void> {
     await this.db
       .prepare(SQL_UPSERT_WALLET)
-      .bind(syncId, JSON.stringify(cards))
+      .bind(syncId, JSON.stringify(payload))
       .run();
   }
 }

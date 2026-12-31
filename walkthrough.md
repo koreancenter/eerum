@@ -1,48 +1,125 @@
 # Security Summary
 
-During a comprehensive security review of the eerum digital business card application and its Express/Cloudflare Worker backends, several high- and medium-impact vulnerabilities were identified and remediated across authentication/key management, API access control, CORS/rate limiting, media/URL handling, export generation, and service worker caching.
+**Reviewed Files**: 22 core security/backend/client files (+ full dependency lockfile check via `bun audit`)  
+**Issues Resolved**: 4 (2nd Audit / Beta Hardening 2.2) — plus 7 previously resolved in 1st Audit
 
-### Remediated Issues
+### Issues Resolved (2nd Audit · Beta Hardening 2.2)
+| Area | File | Line | What Was Happening | Impact | Status | How It Was Fixed |
+|---|---|---|---|---|---|---|
+| Unpinned External Script Load | `src/utils/localOcr.ts` | 50–85 | Fallback OCR script loaded unpinned `tesseract.js@5` from public CDNs without integrity verification. | Medium | Fixed | Pinned exact `tesseract.js@5.1.1` on jsDelivr and unpkg with cross-verified SHA-384 Subresource Integrity (`integrity`), `crossOrigin="anonymous"`, and `referrerPolicy="no-referrer"`. |
+| Plaintext Cloud Sync Storage | `src/utils/syncWallet.ts`, `server.ts`, `worker.ts`, `server/sqliteStorage.ts`, `server/d1Storage.ts` | 1–190 / 332–405 / 608–700 | Anonymous `/api/sync` uploaded and stored wallet card arrays as plaintext JSON in SQLite/D1. | High | Fixed | Implemented client-side `AES-GCM 256` end-to-end encryption binding `syncId` as AAD; decryption key (`#k=`) stays strictly in the URL hash fragment (never sent in HTTP requests) and is immediately scrubbed from the address bar. Legacy plaintext rows remain readable and auto-upgrade on the next push. |
+| Permissive Image Data URI Check | `src/utils/emailSignature.ts` | 212 | Signature QR `<img>` check accepted any string starting with `data:image/png;base64,` without validating trailing characters. | Low | Fixed | Restricted regex strictly to `/^data:image\/png;base64,[A-Za-z0-9+/=]+$/i` to eliminate attribute breakout risk. |
+| Missing Server Timeouts | `scripts/tailscale-bundle-server.mjs` | 185–186 | Companion local HTTP server did not define explicit request or header timeouts. | Low | Fixed | Added `requestTimeout = 30_000` and `headersTimeout = 10_000` to limit slow-request resource exhaustion. |
 
-1. **Removed Weak Legacy PIN Digest Co-Storage (`src/utils/pinLock.ts`)**
-   - **Risk:** Setting a PIN wrote both a salted PBKDF2 token (`eerum_pin_token`) and a fast static-salt SHA-256 digest (`eerum_pin_hash`) to `localStorage`, enabling offline brute-forcing of 4–6 digit PINs if browser storage was exposed.
-   - **Fix:** `setAppPin()` no longer generates or writes `eerum_pin_hash` and actively purges any legacy hash entry. Legacy accounts upgraded during `verifyPin()` also purge `eerum_pin_hash` immediately after PBKDF2 migration.
+### Previously Resolved (1st Audit)
+1. **Removed weak legacy PIN digest co-storage (`src/utils/pinLock.ts`)** — PBKDF2-SHA256 only; legacy `eerum_pin_hash` purged on write/upgrade.
+2. **Enforced real hardware WebAuthn biometrics & v2 key wrapping (`src/utils/biometrics.ts`, `src/utils/cryptoVault.ts`)** — removed simulated bypasses and credential-derived wrapping.
+3. **Blocked unauthenticated card directory enumeration (`server.ts`, `worker.ts`)** — `GET /api/cards` requires `slug` or `domain`.
+4. **Hardened Sync ID entropy, rate limiting & proxy trust (`src/types/api.ts`, `server.ts`, `worker.ts`)** — min 16-char Sync ID, `Cache-Control: no-store`, rate limiting, explicit `TRUST_PROXY=true`.
+5. **Scoped Cloudflare Worker CORS origins (`worker.ts`)** — replaced wildcard `*` with explicit origin allowlist + `Vary: Origin`.
+6. **Sanitized media URLs, social links & vCard/HTML exports (`server/storageTypes.ts`, `src/utils/sanitizeUrl.ts`, `src/utils/cardExporter.ts`, `src/components/BusinessCardFront.tsx`, `src/components/BusinessCardBack.tsx`, `src/components/PhotoArchiveModal.tsx`)**.
+7. **Prevented stale service worker caching (`server.ts`, `worker.ts`, `public/_headers`)** — `no-cache, no-store, must-revalidate` for `/sw.js` and `/workbox-*.js`.
 
-2. **Replaced Predictable Biometric Key Wrapping & Simulated Unlock Bypasses (`src/utils/biometrics.ts`, `src/utils/cryptoVault.ts`)**
-   - **Risk:** Encrypted vaults could be unwrapped using a key derived directly from the public `credentialId` stored in plaintext `localStorage`, and `biometrics.ts` previously contained simulated `isolated-enclave` / iframe timeout fallbacks and `SecurityError` catch blocks that returned `{ success: true }` without hardware WebAuthn verification.
-   - **Fix:** Removed all simulated bypasses and permissive `SecurityError` fallbacks so biometric registration and unlock strictly require genuine WebAuthn hardware verification (`userVerification: 'required'`). Replaced v1 wrapping in `cryptoVault.ts` with v2 hardware WebAuthn PRF (`HKDF`) wrapping or a non-extractable `AES-GCM` `CryptoKey` persisted inside IndexedDB (`eerum_device_enclave_v1`).
-
-3. **Blocked Unauthenticated Card Directory Enumeration (`server.ts`, `worker.ts`)**
-   - **Risk:** `GET /api/cards` without query parameters returned up to 50 published cards in bulk, allowing anonymous scrapers to harvest card contact metadata and slugs.
-   - **Fix:** Both backends now require a `slug` or `domain` query parameter and return HTTP `400` if omitted.
-
-4. **Hardened Cloud Wallet Sync & Rate Limiting (`src/types/api.ts`, `src/utils/syncWallet.ts`, `server.ts`, `worker.ts`)**
-   - **Risk:** Sync IDs could be as short as 3 characters (making wallet blobs enumerable), Cloudflare Worker `/api/sync` lacked rate limiting, and wallet payloads stored arbitrary unvalidated card objects. Additionally, Express/Worker IP extraction trusted client-controlled `X-Forwarded-For` headers unconditionally.
-   - **Fix:** Raised minimum `SYNC_ID_PATTERN` length to 16 characters (`^[a-zA-Z0-9_-]{16,64}$`), updated newly generated Sync IDs to 24 random hex characters, enforced rate limiting and `Cache-Control: no-store` on `/api/sync` in both runtimes, sanitized synced card objects via `sanitizeWalletCardsForStorage()`, and restricted Express `X-Forwarded-For` trust to explicit `TRUST_PROXY=true` environments while trusting only Cloudflare's `cf-connecting-ip` on Workers.
-
-5. **Scoped Cloudflare Worker API CORS Origins (`worker.ts`)**
-   - **Risk:** Worker API responses returned `Access-Control-Allow-Origin: *`, permitting cross-origin browser reads and requests from arbitrary third-party websites.
-   - **Fix:** Replaced wildcard `*` with `buildApiCorsHeaders(request)` matching only same-origin, configured `BASE_DOMAIN`, and approved preview domains, with `Vary: Origin`.
-
-6. **Sanitized Card Media URLs, Social Links & Exports (`server/storageTypes.ts`, `src/utils/sanitizeUrl.ts`, `src/utils/cardExporter.ts`, `src/utils/initialCards.ts`, `src/utils/cardSerializer.ts`, `src/components/BusinessCardFront.tsx`, `src/components/BusinessCardBack.tsx`, `src/components/PhotoArchiveModal.tsx`)**
-   - **Risk:** Fields such as `photo_url`, `back_photo_url`, `front_image_url`, `back_image_url`, `scannedImage`, `scannedImageBack`, `custom_bg_image`, `custom_logo`, `whatsappUrl`, and `linkedinUrl` bypassed URL protocol filtering, and `toVCard()` / `toStandaloneHtml()` wrote unescaped newline/CRLF characters into `.vcf` files or used unsafe `alert()`/unsanitized `href` values.
-   - **Fix:** Added `sanitizeSafeImageSrc()` allowing only HTTP(S), root-relative paths, base64 raster data URIs, and script-scrubbed SVG data URIs (when opted in). Applied image/URL sanitization consistently across backend storage normalization, vault deserialization, card import sanitization, and React image rendering. Escaped vCard control/delimiter characters via `escapeVCardValue()` and hardened standalone HTML export links and filenames.
-
-7. **Prevented Stale Service Worker Caching (`server.ts`, `worker.ts`, `public/_headers`)**
-   - **Risk:** Static caching headers served `/sw.js` and `/workbox-*.js` with `max-age=31536000, immutable`, risking permanent browser lock-in to outdated security or application logic.
-   - **Fix:** Enforced `Cache-Control: no-cache, no-store, must-revalidate` for service worker and Workbox scripts across Express, Worker, and `_headers`.
-
-### Remaining Advisories (Not Yet Modified)
-- **Unpinned Runtime OCR CDN Load (`src/utils/localOcr.ts`):** Dynamically loads `tesseract.js@5` from public CDNs via `<script>` without a Subresource Integrity (`integrity`) hash, while `tesseract.js@^7.0.0` remains unused in `package.json`. Bundling locally or enforcing SRI is recommended.
-- **Plaintext Cloud Sync Payload Architecture:** `/api/sync` stores wallet JSON unencrypted at rest in SQLite/D1. Adding end-to-end client-side encryption prior to upload is recommended for zero-knowledge cloud sync.
+### Safeguards Verified
+| Area | File | How It's Protected |
+|---|---|---|
+| Database Queries | `server/sqliteStorage.ts`, `server/d1Storage.ts` | All queries use parameterized placeholders (`?` / `.bind()`). No dynamic SQL concatenation. |
+| HTML & SVG Rendering | `src/components/BusinessCardBack.tsx`, `src/components/SandboxedCardRenderer.tsx`, `src/utils/emailSignature.ts` | QR SVGs pass through `sanitizeHtml()` (DOMPurify), custom HTML renders inside sandboxed iframes, and email signatures escape every dynamic text/URL field before strict inline markup assembly. |
+| Bundle Secret Isolation | `src/utils/storagePersistence.ts` | `eerum_card_sync_id`, `eerum_card_sync_key`, `eerum_tailscale_remote_url_v1`, API keys, tokens, and PIN/biometric credentials are excluded from portable Workspace Bundles. |
+| Tailscale Companion Server | `scripts/tailscale-bundle-server.mjs` | Binds to `127.0.0.1` by default, writes a single fixed filename atomically (`tmp -> fsync -> rename`), enforces explicit CORS allowlist, timing-safe Bearer token check, 50 MB cap, and HTTP timeouts. |
+| Dependency Audit (`bun audit`) | `package.json`, `bun.lock` | Zero runtime dependency vulnerabilities. Remaining 5 advisories (4 moderate, 1 low) are build-time transitive packages under `vite-plugin-pwa > workbox-build > glob/minimatch` and are not exposed in browser runtime code. Note: `tesseract.js` is not listed in `package.json`. |
 
 ---
 
 ## PoC Verification
 
-- **Legacy PIN Hash Purge Check:** Calling `setAppPin("482910", accountId)` stores only `eerum_pin_token_<accountId>` (PBKDF2-SHA256 with random 16-byte salt) and actively removes any pre-existing `eerum_pin_hash_<accountId>` key from `localStorage`.
-- **Biometric Hardware Enforcement Check:** Calling `registerBiometric()` or `verifyBiometric()` when `window.PublicKeyCredential` is unavailable or blocked returns `{ ok: false }` / `{ success: false }` instead of resolving `{ success: true }` on simulated timers or caught `SecurityError` exceptions. Legacy v1 `credentialId`-derived tokens are rejected in `unwrapVaultKeyWithBiometrics()`.
-- **Directory Enumeration Check:** Requesting `GET /api/cards` without `?slug=` or `?domain=` now returns HTTP `400 Bad Request` (`{ error: 'A slug or domain query parameter is required.' }`) on both Express and Cloudflare Worker endpoints.
-- **Short Sync ID & CORS Check:** Submitting `/api/sync/abc` fails `SYNC_ID_PATTERN` validation (`400 Invalid Sync ID format`), and cross-origin `OPTIONS` / `GET` requests from an untrusted origin (`https://evil.example`) no longer receive `Access-Control-Allow-Origin: https://evil.example` or `*`.
-- **vCard & Media Injection Check:** A card containing `name: "Alice\r\nTEL:+19999999999"` and `photo_url: "javascript:alert(1)"` escapes `\r\n` into literal `\n` inside the exported `.vcf` `FN` property and strips the `javascript:` scheme to `""` across API storage and React `<img>` rendering.
-- **Build & Static Verification:** Co-executed `compile_applet` (Vite/TypeScript production build) and `lint_applet` across the modified codebase with zero compilation or lint errors.
+### Zero-Knowledge `/api/sync` Encryption & Key Isolation
+
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Plaintext Sensitive Data Storage on Relay Backend |
+| Impact | High |
+| Affected File | `src/utils/syncWallet.ts`, `server.ts`, `worker.ts`, `src/hooks/usePublicCardRoute.ts` |
+| Test Scenario | Sync a card containing a sensitive memo (`"민감한 고객 메모"`), inspect the uploaded envelope, replay it under a different `syncId`, and tamper with the ciphertext. |
+
+#### How It Was Fixed
+Cards are encrypted client-side with `AES-GCM 256` before calling `POST /api/sync`, using `syncId` as additional authenticated data (AAD). The 256-bit key is transported solely inside the URL `#k=` hash fragment and scrubbed immediately on arrival.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | `pushWalletToEdge()` calls `encryptWalletEnvelope(cards, syncId, syncKey)` in `src/utils/syncWallet.ts` | Produces `{ v: 1, alg: 'AES-GCM', iv, ct }`; plaintext memo is absent from serialized payload |
+| 2 | `POST /api/sync` validates `isValidEncryptedSyncEnvelope(envelope)` in `server.ts` / `worker.ts` | Stores opaque ciphertext blob verbatim in `wallets.cards_json` |
+| 3 | Recipient opens `https://.../?sync=<id>#k=<key>` in `src/hooks/usePublicCardRoute.ts` | Extracts `#k=` locally, immediately removes `?sync=` and `#k=` via `history.replaceState()`, and decrypts client-side |
+| 4 | Wrong `syncId` (AAD mismatch) or tampered ciphertext enters `decryptWalletEnvelope()` | Web Crypto authentication fails and returns `null` without mutating local vault |
+
+#### Conclusion
+**Fix Verified** - Verified by automated unit test in `scripts/test-workspace-bundle.ts` (`Cloud Sync 2.2 — Zero-Knowledge E2E Encryption`).
+
+### Pinned OCR Script Supply-Chain Check (`tesseract.js@5.1.1`)
+
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Unpinned Third-Party Script Without Integrity Hash |
+| Impact | Medium |
+| Affected File | `src/utils/localOcr.ts:50-92` |
+| Test Scenario | Dynamically load fallback OCR script from CDN with mismatched `integrity` attribute or altered script content. |
+
+#### How It Was Fixed
+Pinned exact version `5.1.1` on both `cdn.jsdelivr.net` and `unpkg.com` after cross-verifying identical SHA-384 digests (`sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F`) from both CDNs. Added `crossOrigin="anonymous"`, `referrerPolicy="no-referrer"`, and existing-tag integrity check.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | Native `TextDetector` unavailable; `loadTesseractFromCdn()` triggers `loadScriptFromSource()` | Selects pinned `tesseract.js@5.1.1` source |
+| 2 | `<script>` element receives exact `integrity="sha384-..."` and `crossOrigin="anonymous"` | Browser verifies digest before execution |
+| 3 | If an existing tag carries a mismatched integrity hash or script fails verification | Tag is removed and load fails safely without executing tampered code |
+
+#### Conclusion
+**Fix Verified** - Unpinned or altered CDN scripts can no longer execute inside the app origin.
+
+### Email Signature QR Data URI Validation
+
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Loose Data URI Regex Inside HTML String Builder |
+| Impact | Low |
+| Affected File | `src/utils/emailSignature.ts:212` |
+| Test Scenario | Pass `qrDataUrl: 'data:image/png;base64," onerror="alert(1)'` to `buildEmailSignatureHtml()`. |
+
+#### How It Was Fixed
+Tightened the validation regex from `/^data:image\/png;base64,/i` to `/^data:image\/png;base64,[A-Za-z0-9+/=]+$/i`.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | Crafted `qrDataUrl` arrives at `buildEmailSignatureHtml()` | Regex test runs at line 214 |
+| 2 | Quote/space characters fail `[A-Za-z0-9+/=]+$` | `qrImageTag` evaluates to `''` |
+
+#### Conclusion
+**Fix Verified** - Non-base64 characters are rejected before any `<img>` element is emitted.
+
+### Tailscale Companion Server Timeout Protection
+
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Unbounded HTTP Request Duration |
+| Impact | Low |
+| Affected File | `scripts/tailscale-bundle-server.mjs:185-186` |
+| Test Scenario | Client opens a connection and stalls headers or body transfer indefinitely. |
+
+#### How It Was Fixed
+Configured `server.requestTimeout = 30_000` and `server.headersTimeout = 10_000`.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | Stalled client hits `127.0.0.1:8787` | Timer begins at socket accept |
+| 2 | Headers exceed 10s or full request exceeds 30s | Node HTTP server closes socket automatically |
+
+#### Conclusion
+**Fix Verified** - Companion server no longer holds stalled HTTP connections open indefinitely.

@@ -10,6 +10,7 @@ import type { StoredCard } from './src/types/card.ts';
 import {
   createApiError,
   isPlatformDomain,
+  isValidEncryptedSyncEnvelope,
   isValidSyncId,
   normalizeQueryToken,
   P2P_SIGNAL_MAX_BYTES,
@@ -341,8 +342,23 @@ export async function createServerApp(options: CreateAppOptions = {}) {
 
     try {
       const syncId = rawSyncId.trim();
-      const cards = await storage.getWallet(syncId);
-      const body: GetSyncWalletResponse<StoredCard> = { success: true, syncId, cards };
+      const stored = await storage.getWallet(syncId);
+      if (isValidEncryptedSyncEnvelope(stored)) {
+        const body: GetSyncWalletResponse<StoredCard> = {
+          success: true,
+          syncId,
+          encrypted: true,
+          envelope: stored,
+          cards: [],
+        };
+        return res.json(body);
+      }
+      const body: GetSyncWalletResponse<StoredCard> = {
+        success: true,
+        syncId,
+        encrypted: false,
+        cards: stored,
+      };
       return res.json(body);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Sync read failed';
@@ -352,28 +368,54 @@ export async function createServerApp(options: CreateAppOptions = {}) {
 
   app.post('/api/sync', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const { syncId: rawSyncId, cards } = req.body || {};
-    if (!isValidSyncId(rawSyncId) || !Array.isArray(cards)) {
-      const errBody: PostSyncWalletResponse = createApiError(
-        'Valid Sync ID and cards array required'
-      );
-      return res.status(400).json(errBody);
+    const { syncId: rawSyncId, envelope, cards } = req.body || {};
+    if (!isValidSyncId(rawSyncId)) {
+      return res.status(400).json(createApiError('Valid Sync ID required'));
     }
 
-    if (cards.length > MAX_SYNC_CARDS) {
-      return res
-        .status(400)
-        .json(createApiError(`Sync payload exceeds maximum of ${MAX_SYNC_CARDS} cards`));
-    }
-
+    const syncId = rawSyncId.trim();
     try {
-      const syncId = rawSyncId.trim();
+      // Preferred zero-knowledge path: store client-encrypted AES-GCM envelope as-is
+      if (envelope !== undefined) {
+        if (!isValidEncryptedSyncEnvelope(envelope)) {
+          return res.status(400).json(createApiError('Invalid encrypted sync envelope'));
+        }
+        await storage.saveWallet(syncId, {
+          v: 1,
+          alg: 'AES-GCM',
+          iv: envelope.iv,
+          ct: envelope.ct,
+        });
+        const body: PostSyncWalletResponse = {
+          success: true,
+          syncId,
+          encrypted: true,
+          count: 1,
+        };
+        return res.json(body);
+      }
+
+      // Legacy plaintext fallback for backward compatibility during transition
+      if (!Array.isArray(cards)) {
+        const errBody: PostSyncWalletResponse = createApiError(
+          'Valid encrypted envelope or cards array required'
+        );
+        return res.status(400).json(errBody);
+      }
+
+      if (cards.length > MAX_SYNC_CARDS) {
+        return res
+          .status(400)
+          .json(createApiError(`Sync payload exceeds maximum of ${MAX_SYNC_CARDS} cards`));
+      }
+
       const sanitizedCards = sanitizeWalletCardsForStorage(cards);
       await storage.saveWallet(syncId, sanitizedCards);
 
       const body: PostSyncWalletResponse = {
         success: true,
         syncId,
+        encrypted: false,
         count: sanitizedCards.length,
       };
       return res.json(body);

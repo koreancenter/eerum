@@ -179,6 +179,10 @@ export function getAccountSyncIdKey(accountId?: string | null): string | null {
   return getAccountScopedKey('eerum_card_sync_id', accountId);
 }
 
+export function getAccountSyncKeyStorageKey(accountId?: string | null): string | null {
+  return getAccountScopedKey('eerum_card_sync_key', accountId);
+}
+
 export function getAccountVaultSortKey(accountId?: string | null): string | null {
   return getAccountScopedKey('eerum_vault_sort_by', accountId);
 }
@@ -209,6 +213,7 @@ export function clearAllAccountScopedStorage(accountId: string): void {
     getAccountLocalSnapshotsKey(cleanId),
     getAccountLastFolderBackupKey(cleanId),
     getAccountSyncIdKey(cleanId),
+    getAccountSyncKeyStorageKey(cleanId),
     getAccountVaultSortKey(cleanId),
     getAccountOnboardingImportPromptDoneKey(cleanId),
   ];

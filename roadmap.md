@@ -89,9 +89,10 @@
 ---
 
 ### 2.2 베타 안정화 및 보안 잔여 보완
-- **OCR 스크립트 공급망 강화**: `localOcr.ts`의 외부 CDN 동적 로드에 버전 고정/SRI 적용 또는 로컬 번들링 전환.
-- **동기화 종단간 암호화(E2E)**: `/api/sync` 업로드 전 클라이언트 암호화 적용으로 서버가 평문을 보유하지 않는 완전한 제로-널리지 구조 완성.
-- **실기기 베타 QA**: iOS Safari(카메라·`jsQR` 지연 로딩·레이아웃)·Android Chrome(Web NFC·연속 스캔·인쇄/PDF 비율) 실기기 점검.
+- **OCR 스크립트 공급망 강화 — ✅ 완료**: `src/utils/localOcr.ts`의 외부 CDN 동적 로드를 `tesseract.js@5.1.1` 고정 버전 및 검증된 `SHA-384` SRI(`integrity`) 해시 + `no-referrer` 정책으로 보강 완료.
+- **동기화 종단간 암호화(E2E) — ✅ 완료**: `/api/sync` 업로드 전 클라이언트 `AES-GCM 256` 암호화(`syncId` AAD 바인딩) 적용 및 URL 프래그먼트(`#k=`) 기반 키 전달로 서버가 평문을 보유하지 않는 제로-널리지 구조 완성(구버전 평문 레코드 읽기 하위 호환 유지).
+- **보안 재점검 & 코드 경량 정리 — ✅ 완료**: 이메일 서명 QR 데이터 URI 엄격 검증, Tailscale 보조 서버 요청/헤더 타임아웃 추가, 중복 Base64·SHA-256 헬퍼 통합, `VaultBackupModal.tsx` 원격 번들·충돌 해결 UI 분리 완료.
+- **실기기 베타 QA (수동 점검 남음)**: iOS Safari(카메라·`jsQR` 지연 로딩·레이아웃)·Android Chrome(Web NFC·연속 스캔·인쇄/PDF 비율) 실기기 점검.
 
 ---
 

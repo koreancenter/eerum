@@ -12,6 +12,7 @@ import {
 import { type CardThemeMap, loadCardThemeMap } from './cardThemeStorage';
 import { loadVaultCategories } from './categories';
 import { type VaultBackupPayloadV1, validateBackupPayload } from './vaultBackup';
+import { computeSha256Hex } from './workspaceBundle';
 import { getCurrentLocale } from '../hooks/useLocale';
 
 export const P2P_DATA_CHANNEL_NAME = 'eerum-vault-sync';
@@ -159,15 +160,6 @@ export function toBackupPayloadFromP2P(
       encryptedWithPin: false,
     },
   };
-}
-
-async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 async function postSignal(

@@ -22,10 +22,9 @@ import {
   Unlink,
   Package,
   HardDrive,
-  ChevronDown,
-  ChevronUp,
-  Globe,
 } from 'lucide-react';
+import { RemoteBundlePanel } from './backup/RemoteBundlePanel';
+import { ConflictResolutionPanel } from './backup/ConflictResolutionPanel';
 import { StoredCard } from '../types/card';
 import { getActiveSessionPin } from '../utils/vaultSession';
 import { verifyPin } from '../utils/pinLock';
@@ -2015,94 +2014,26 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                 )}
 
                 {/* Optional Extension: Tailscale Serve / HTTPS Remote Bundle Connector */}
-                <div className="pt-2 border-t border-[var(--app-border)] space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowRemoteBundlePanel((prev) => !prev)}
-                    className="w-full flex items-center justify-between text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] cursor-pointer transition-colors"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Globe className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {isEn
-                          ? 'Tailscale · Remote Bundle (Optional)'
-                          : 'Tailscale · 원격 번들 연동 (선택)'}
-                      </span>
-                    </span>
-                    {showRemoteBundlePanel ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-
-                  {showRemoteBundlePanel && (
-                    <div className="space-y-2 pt-0.5">
-                      <input
-                        type="url"
-                        value={remoteBundleUrl}
-                        onChange={(e) => {
-                          setRemoteBundleUrl(e.target.value);
-                          setRemoteBundleError(null);
-                        }}
-                        placeholder="https://main-pc.tailxxxx.ts.net/bundle"
-                        className="w-full h-9 px-3 rounded-lg bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] placeholder:text-[var(--app-text-muted)]/60 focus:outline-none focus:border-[var(--app-accent)] text-[11px] font-mono"
-                      />
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        value={remoteBearerToken}
-                        onChange={(e) => {
-                          setRemoteBearerToken(e.target.value);
-                          setRemoteBundleError(null);
-                        }}
-                        placeholder={
-                          isEn
-                            ? 'Optional Bearer token (memory only)'
-                            : '선택형 Bearer 토큰 (메모리 전용 · 미저장)'
-                        }
-                        className="w-full h-9 px-3 rounded-lg bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] placeholder:text-[var(--app-text-muted)]/60 focus:outline-none focus:border-[var(--app-accent)] text-[11px]"
-                      />
-
-                      {remoteBundleError && (
-                        <div
-                          role="alert"
-                          className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-200 flex items-start gap-1.5"
-                        >
-                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-                          <span>{remoteBundleError}</span>
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handlePullRemoteBundle()}
-                          disabled={isRemoteBundleBusy || !remoteBundleUrl.trim()}
-                          className="py-2 px-3 rounded-lg border border-[var(--app-border)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] font-medium text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
-                        >
-                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
-                          <span>{isEn ? 'Pull Bundle' : '원격 가져오기'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handlePushRemoteBundle()}
-                          disabled={isRemoteBundleBusy || !remoteBundleUrl.trim() || cards.length === 0}
-                          className="py-2 px-3 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-opacity disabled:opacity-40"
-                        >
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{isEn ? 'Push Bundle' : '원격 보내기'}</span>
-                        </button>
-                      </div>
-
-                      <p className="text-[10px] text-[var(--app-text-muted)] leading-relaxed">
-                        {isEn
-                          ? 'Run scripts/tailscale-bundle-server.mjs behind `tailscale serve` for mobile + desktop sync. OS sshfs mounts also work via Open Bundle Folder above.'
-                          : '메인 PC에서 scripts/tailscale-bundle-server.mjs + `tailscale serve`로 모바일·PC 동기화가 가능합니다. OS sshfs 마운트 폴더는 위 번들 폴더 열기로 연결하세요.'}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                <RemoteBundlePanel
+                  isEn={isEn}
+                  isOpen={showRemoteBundlePanel}
+                  onToggleOpen={() => setShowRemoteBundlePanel((prev) => !prev)}
+                  remoteBundleUrl={remoteBundleUrl}
+                  onChangeUrl={(url) => {
+                    setRemoteBundleUrl(url);
+                    setRemoteBundleError(null);
+                  }}
+                  remoteBearerToken={remoteBearerToken}
+                  onChangeToken={(token) => {
+                    setRemoteBearerToken(token);
+                    setRemoteBundleError(null);
+                  }}
+                  remoteBundleError={remoteBundleError}
+                  isBusy={isRemoteBundleBusy}
+                  hasCards={cards.length > 0}
+                  onPull={() => void handlePullRemoteBundle()}
+                  onPush={() => void handlePushRemoteBundle()}
+                />
               </div>
             </form>
           ) : (
@@ -2379,122 +2310,25 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
 
                   {/* Phase 3: Explicit Conflict Resolution UI (never silent Last-Write-Wins) */}
                   {bundleConflicts.length > 0 ? (
-                    <div className="space-y-3">
-                      <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3 space-y-2">
-                        <div className="flex items-start gap-2">
-                          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                          <div className="space-y-0.5">
-                            <p className="font-semibold text-[var(--app-text)]">
-                              {isEn
-                                ? `${bundleConflicts.length} Diverged Card Conflict(s) Detected`
-                                : `내용이 다른 명함 충돌 ${bundleConflicts.length}건 감지`}
-                            </p>
-                            <p className="text-[11px] text-[var(--app-text-muted)] leading-relaxed">
-                              {isEn
-                                ? 'Choose how to handle each conflict. A safety snapshot is created before applying.'
-                                : '조용히 덮어쓰지 않습니다. 각 명함의 처리 방식을 선택하면 적용 전 안전 스냅샷을 자동 저장합니다.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {(
-                            [
-                              ['keep_both', isEn ? 'All Keep Both' : '전체 양쪽 보관'],
-                              ['merge_fields', isEn ? 'All Merge' : '전체 병합'],
-                              ['overwrite_incoming', isEn ? 'All Overwrite' : '전체 덮어쓰기'],
-                              ['keep_local', isEn ? 'All Keep Local' : '전체 로컬 유지'],
-                            ] as Array<[BundleConflictResolution, string]>
-                          ).map(([strategy, label]) => (
-                            <button
-                              key={strategy}
-                              type="button"
-                              onClick={() => {
-                                setBundleDefaultConflictStrategy(strategy);
-                                const next: Record<string, BundleConflictResolution> = {};
-                                for (const c of bundleConflicts) next[c.key] = strategy;
-                                setBundleConflictResolutions(next);
-                              }}
-                              className={`px-2 py-1 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
-                                bundleDefaultConflictStrategy === strategy
-                                  ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-[var(--app-accent)]'
-                                  : 'bg-[var(--app-surface)] text-[var(--app-text)] border-[var(--app-border)] hover:bg-[var(--app-surface-subtle)]'
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="max-h-56 overflow-y-auto divide-y divide-[var(--app-border)] rounded-xl border border-[var(--app-border)] bg-[var(--app-bg)]">
-                        {bundleConflicts.map((conflict) => {
-                          const selected =
-                            bundleConflictResolutions[conflict.key] ??
-                            bundleDefaultConflictStrategy;
-                          return (
-                            <div key={conflict.key} className="p-2.5 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-[var(--app-text)] truncate">
-                                  {conflict.displayName}
-                                </span>
-                                <span className="shrink-0 font-mono text-[10px] text-[var(--app-text-muted)]">
-                                  {conflict.newerSide === 'incoming'
-                                    ? isEn
-                                      ? 'Bundle newer'
-                                      : '번들 최신'
-                                    : conflict.newerSide === 'local'
-                                      ? isEn
-                                        ? 'Local newer'
-                                        : '로컬 최신'
-                                      : isEn
-                                        ? 'Diverged'
-                                        : '동시 수정'}
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-4 gap-1">
-                                {(
-                                  [
-                                    ['keep_both', isEn ? 'Fork' : '양쪽 보관'],
-                                    ['merge_fields', isEn ? 'Merge' : '병합'],
-                                    ['overwrite_incoming', isEn ? 'Replace' : '덮어쓰기'],
-                                    ['keep_local', isEn ? 'Keep' : '유지'],
-                                  ] as Array<[BundleConflictResolution, string]>
-                                ).map(([choice, label]) => (
-                                  <button
-                                    key={choice}
-                                    type="button"
-                                    onClick={() =>
-                                      setBundleConflictResolutions((prev) => ({
-                                        ...prev,
-                                        [conflict.key]: choice,
-                                      }))
-                                    }
-                                    className={`py-1 rounded-md border text-[10px] font-medium cursor-pointer transition-colors ${
-                                      selected === choice
-                                        ? 'bg-[var(--app-accent)] text-[var(--app-accent-fg)] border-[var(--app-accent)]'
-                                        : 'bg-[var(--app-surface)] text-[var(--app-text-muted)] border-[var(--app-border)] hover:text-[var(--app-text)]'
-                                    }`}
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleConfirmRestore}
-                        className="w-full py-3 px-4 rounded-xl bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-xs cursor-pointer active:scale-[0.99] shadow-md"
-                      >
-                        {isEn
-                          ? `Apply Conflict Resolutions (${bundleConflicts.length} resolved)`
-                          : `선택대로 안전하게 반영 (충돌 ${bundleConflicts.length}건)`}
-                      </button>
-                    </div>
+                    <ConflictResolutionPanel
+                      isEn={isEn}
+                      conflicts={bundleConflicts}
+                      resolutions={bundleConflictResolutions}
+                      defaultStrategy={bundleDefaultConflictStrategy}
+                      onSelectDefaultStrategy={(strategy) => {
+                        setBundleDefaultConflictStrategy(strategy);
+                        const next: Record<string, BundleConflictResolution> = {};
+                        for (const c of bundleConflicts) next[c.key] = strategy;
+                        setBundleConflictResolutions(next);
+                      }}
+                      onSelectCardResolution={(key, choice) =>
+                        setBundleConflictResolutions((prev) => ({
+                          ...prev,
+                          [key]: choice,
+                        }))
+                      }
+                      onConfirm={handleConfirmRestore}
+                    />
                   ) : (
                     <>
                       {/* Merge vs Replace Mode Selector */}

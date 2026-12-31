@@ -21,6 +21,8 @@ export const DEVICE_ONLY_KEY_PREFIXES = [
   'eerum_active_account_session',
   'eerum_legacy_migrated_v1',
   'eerum_tailscale_remote_url_v1',
+  'eerum_card_sync_id',
+  'eerum_card_sync_key',
 ] as const;
 
 /**
@@ -36,7 +38,7 @@ export const PORTABLE_WORKSPACE_KEY_PREFIXES = [
  * Patterns identifying secret material that must NEVER enter a portable bundle.
  */
 const SECRET_KEY_PATTERN =
-  /(^|[_-])(api[-_]?key|secret|token|oauth|password|passphrase|private[-_]?key|pin[-_]?hash|pin[-_]?vault|bio[-_]?vault|bio[-_]?credential|owner[-_]?key|sync[-_]?id|access[-_]?token|refresh[-_]?token|client[-_]?secret)($|[_-])/i;
+  /(^|[_-])(api[-_]?key|secret|token|oauth|password|passphrase|private[-_]?key|pin[-_]?hash|pin[-_]?vault|bio[-_]?vault|bio[-_]?credential|owner[-_]?key|sync[-_]?id|sync[-_]?key|access[-_]?token|refresh[-_]?token|client[-_]?secret)($|[_-])/i;
 
 const SECRET_CARD_FIELDS = new Set<string>([
   'ownerKey',

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { INITIAL_CARDS } from '../src/constants/sampleCards.ts';
 import type { StoredCard } from '../src/types/card.ts';
-import { normalizeQueryToken } from '../src/types/api.ts';
+import { isValidEncryptedSyncEnvelope, normalizeQueryToken } from '../src/types/api.ts';
 import {
   buildUpsertInputFromPayload,
   hashOwnerKeySha256,
@@ -12,6 +12,7 @@ import {
   type CardDbRow,
   type CardStorageAdapter,
   type CardViewMeta,
+  type StoredWalletPayload,
   type UpsertCardRecordInput,
 } from './storageTypes.ts';
 
@@ -295,20 +296,21 @@ export class SqliteStorageAdapter implements CardStorageAdapter {
     return typeof row?.view_count === 'number' ? row.view_count : 0;
   }
 
-  async getWallet(syncId: string): Promise<StoredCard[]> {
+  async getWallet(syncId: string): Promise<StoredWalletPayload> {
     const row = this.getDb()
       .prepare('SELECT cards_json FROM wallets WHERE sync_id = ? LIMIT 1')
       .get(syncId) as { cards_json?: string | null } | undefined;
     if (!row?.cards_json) return [];
     try {
       const parsed = JSON.parse(row.cards_json);
+      if (isValidEncryptedSyncEnvelope(parsed)) return parsed;
       return Array.isArray(parsed) ? (parsed as StoredCard[]) : [];
     } catch {
       return [];
     }
   }
 
-  async saveWallet(syncId: string, cards: StoredCard[]): Promise<void> {
+  async saveWallet(syncId: string, payload: StoredWalletPayload): Promise<void> {
     this.getDb()
       .prepare(`
         INSERT INTO wallets (sync_id, cards_json, updated_at)
@@ -317,7 +319,7 @@ export class SqliteStorageAdapter implements CardStorageAdapter {
           cards_json = excluded.cards_json,
           updated_at = CURRENT_TIMESTAMP
       `)
-      .run(syncId, JSON.stringify(cards));
+      .run(syncId, JSON.stringify(payload));
   }
 
   close(): void {

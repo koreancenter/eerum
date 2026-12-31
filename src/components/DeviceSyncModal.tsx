@@ -13,7 +13,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { StoredCard } from '../types/card';
-import { getOrCreateSyncId } from '../utils/syncWallet';
+import {
+  buildCloudSyncShareUrl,
+  getOrCreateSyncId,
+  getOrCreateSyncKey,
+} from '../utils/syncWallet';
 import { formatBytesReadable } from '../utils/vaultBackup';
 import {
   type P2PConnectionStatus,
@@ -94,7 +98,14 @@ export const DeviceSyncModal: React.FC<DeviceSyncModalProps> = ({
     () => (sampleMode ? sampleSyncId : getOrCreateSyncId()),
     [sampleMode, sampleSyncId]
   );
-  const syncUrl = typeof window !== 'undefined' ? `${window.location.origin}?sync=${syncId}` : '';
+  const syncKey = useMemo(
+    () => (sampleMode ? '' : getOrCreateSyncKey()),
+    [sampleMode]
+  );
+  const syncUrl =
+    typeof window !== 'undefined'
+      ? buildCloudSyncShareUrl(window.location.origin, syncId, syncKey)
+      : '';
 
   useEffect(() => {
     if (!isOpen) return;
@@ -512,8 +523,8 @@ export const DeviceSyncModal: React.FC<DeviceSyncModalProps> = ({
             <div className="space-y-4 text-center">
               <div className="rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] p-3 text-left text-[11px] text-[var(--app-text-muted)] leading-relaxed">
                 {isEn
-                  ? 'Async relay sync for when both devices are not online at the same time. Scanning this QR code loads your synced vault from the D1 relay.'
-                  : '두 기기가 동시에 켜져 있지 않을 때 사용하는 비동기 릴레이 동기화입니다. QR 코드를 스캔하면 D1 릴레이에 보관된 동기화 보관함을 불러옵니다.'}
+                  ? 'End-to-end encrypted async relay sync for when both devices are not online together. The decryption key stays in the link fragment (#k=) and is never sent to the server.'
+                  : '두 기기가 동시에 켜져 있지 않을 때 사용하는 종단간 암호화 릴레이 동기화입니다. 복호화 키는 링크 프래그먼트(#k=)에만 담겨 서버로 전송되지 않습니다.'}
               </div>
 
               {cloudQrSrc && (

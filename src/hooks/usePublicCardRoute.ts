@@ -99,8 +99,16 @@ export function usePublicCardRoute({
 
     const syncId = searchParams.get('sync');
     if (syncId) {
-      import('../utils/syncWallet').then(({ pullWalletFromEdge }) =>
-        pullWalletFromEdge(syncId).then((remoteCards) => {
+      const initialHash = window.location.hash || '';
+      import('../utils/syncWallet').then(({ parseSyncKeyFromHash, pullWalletFromEdge }) => {
+        const syncKeyFromHash = parseSyncKeyFromHash(initialHash);
+        // Immediately scrub sensitive sync ID and #k= decryption key from URL bar
+        const url = new URL(window.location.href);
+        url.searchParams.delete('sync');
+        url.hash = '';
+        window.history.replaceState({}, document.title, url.pathname + (url.search || ''));
+
+        pullWalletFromEdge(syncId, undefined, syncKeyFromHash).then((remoteCards) => {
           if (remoteCards && Array.isArray(remoteCards) && remoteCards.length > 0) {
             const normalized = normalizeStoredCards(remoteCards);
             setPublicCard(null);
@@ -111,12 +119,15 @@ export function usePublicCardRoute({
                 ? 'Device vault synced successfully.'
                 : '기기 보관함이 성공적으로 동기화되었습니다.'
             );
+          } else if (syncKeyFromHash === null) {
+            callbacksRef.current.showToast(
+              getCurrentLocale() === 'en'
+                ? 'Encryption key missing from sync link. Please re-scan the latest QR code.'
+                : '동기화 링크에 복호화 키가 없습니다. 최신 QR 코드를 다시 스캔해 주세요.'
+            );
           }
-          const url = new URL(window.location.href);
-          url.searchParams.delete('sync');
-          window.history.replaceState({}, document.title, url.pathname + (url.search || ''));
-        })
-      );
+        });
+      });
     }
   }, []);
 

@@ -48,9 +48,34 @@ export interface UpsertCardSuccessResponse {
 
 export type UpsertCardResponse = UpsertCardSuccessResponse | ApiErrorResponse;
 
+export interface EncryptedSyncEnvelope {
+  v: 1;
+  alg: 'AES-GCM';
+  iv: string; // base64-encoded 12-byte IV
+  ct: string; // base64-encoded AES-GCM ciphertext + 16-byte tag
+}
+
+export const MAX_SYNC_ENVELOPE_BYTES = 12 * 1024 * 1024; // 12 MB ciphertext cap
+
+const BASE64_STANDARD_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function isValidEncryptedSyncEnvelope(value: unknown): value is EncryptedSyncEnvelope {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const obj = value as Record<string, unknown>;
+  if (obj.v !== 1 || obj.alg !== 'AES-GCM') return false;
+  if (typeof obj.iv !== 'string' || typeof obj.ct !== 'string') return false;
+  // 12-byte IV encodes to 16 base64 characters
+  if (obj.iv.length !== 16 || !BASE64_STANDARD_PATTERN.test(obj.iv)) return false;
+  if (obj.ct.length < 24 || obj.ct.length > MAX_SYNC_ENVELOPE_BYTES) return false;
+  if (!BASE64_STANDARD_PATTERN.test(obj.ct)) return false;
+  return true;
+}
+
 export interface GetSyncWalletSuccessResponse<TCard = unknown> {
   success: true;
   syncId: string;
+  encrypted?: boolean;
+  envelope?: EncryptedSyncEnvelope | null;
   cards: TCard[];
 }
 
@@ -61,6 +86,7 @@ export type GetSyncWalletResponse<TCard = unknown> =
 export interface PostSyncWalletSuccessResponse {
   success: true;
   syncId: string;
+  encrypted?: boolean;
   count: number;
 }
 
@@ -69,9 +95,14 @@ export type PostSyncWalletResponse =
   | ApiErrorResponse;
 
 export const SYNC_ID_PATTERN = /^[a-zA-Z0-9_-]{16,64}$/;
+export const SYNC_KEY_PATTERN = /^[A-Za-z0-9_-]{43,44}$/;
 
 export function isValidSyncId(value: unknown): value is string {
   return typeof value === 'string' && SYNC_ID_PATTERN.test(value.trim());
+}
+
+export function isValidSyncKey(value: unknown): value is string {
+  return typeof value === 'string' && SYNC_KEY_PATTERN.test(value.trim());
 }
 
 export function normalizeQueryToken(value: unknown, maxLen = 255): string | null {

@@ -511,3 +511,63 @@ describe('Tailscale Remote Bundle Connector', () => {
     }
   });
 });
+
+describe('Cloud Sync 2.2 — Zero-Knowledge E2E Encryption', () => {
+  it('encrypts wallet cards with AES-GCM 256, binds syncId as AAD, rejects tampering, and keeps key in #k= fragment', async () => {
+    const {
+      buildCloudSyncShareUrl,
+      decryptWalletEnvelope,
+      encryptWalletEnvelope,
+      parseSyncKeyFromHash,
+    } = await import('../src/utils/syncWallet');
+    const { isValidEncryptedSyncEnvelope } = await import('../src/types/api');
+    const { isDeviceOnlyKey, isSecretKeyName } = await import('../src/utils/storagePersistence');
+
+    const syncId = 'sync_0123456789abcdef01234567';
+    const rawKey = new Uint8Array(32);
+    crypto.getRandomValues(rawKey);
+    const syncKey = Buffer.from(rawKey)
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+
+    const cards = [makeCard({ id: 'sync-card-1', notes: '민감한 고객 메모' })];
+    const envelope = await encryptWalletEnvelope(cards, syncId, syncKey);
+
+    assert.equal(isValidEncryptedSyncEnvelope(envelope), true);
+    assert.equal(JSON.stringify(envelope).includes('민감한 고객 메모'), false);
+
+    // Valid round-trip
+    const decrypted = await decryptWalletEnvelope(envelope, syncId, syncKey);
+    assert.ok(decrypted);
+    assert.equal(decrypted[0].id, 'sync-card-1');
+    assert.equal(decrypted[0].notes, '민감한 고객 메모');
+
+    // AAD binding: wrong syncId must fail decryption
+    const wrongIdResult = await decryptWalletEnvelope(
+      envelope,
+      'sync_fedcba9876543210fedcba98',
+      syncKey
+    );
+    assert.equal(wrongIdResult, null);
+
+    // Tampered ciphertext must fail authentication
+    const tampered = { ...envelope, ct: 'AAAA' + envelope.ct.slice(4) };
+    const tamperedResult = await decryptWalletEnvelope(tampered, syncId, syncKey);
+    assert.equal(tamperedResult, null);
+
+    // URL fragment (#k=) never appears in query string sent to server
+    const shareUrl = buildCloudSyncShareUrl('https://eerum.goguma.app', syncId, syncKey);
+    const parsedUrl = new URL(shareUrl);
+    assert.equal(parsedUrl.searchParams.get('sync'), syncId);
+    assert.equal(parsedUrl.searchParams.get('k'), null);
+    assert.equal(parseSyncKeyFromHash(parsedUrl.hash), syncKey);
+
+    // Sync ID and Sync Key are strictly excluded from Workspace Bundles
+    assert.equal(isDeviceOnlyKey('eerum_card_sync_id_acc1'), true);
+    assert.equal(isDeviceOnlyKey('eerum_card_sync_key_acc1'), true);
+    assert.equal(isSecretKeyName('sync_key'), true);
+  });
+});
+

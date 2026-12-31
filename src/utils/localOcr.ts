@@ -47,36 +47,52 @@ interface TesseractGlobal {
   ) => Promise<TesseractWorkerLike>;
 }
 
-const TESSERACT_CDN_URLS = [
-  'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',
-  'https://unpkg.com/tesseract.js@5/dist/tesseract.min.js',
+interface CdnScriptSource {
+  url: string;
+  integrity: string;
+}
+
+const TESSERACT_CDN_SOURCES: readonly CdnScriptSource[] = [
+  {
+    url: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',
+    integrity: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
+  },
+  {
+    url: 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js',
+    integrity: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
+  },
 ];
 
 let tesseractCdnLoadPromise: Promise<TesseractGlobal> | null = null;
 
-function loadScriptFromUrl(url: string): Promise<void> {
+function loadScriptFromSource(source: CdnScriptSource): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${url}"]`);
+    const existing = document.querySelector(`script[src="${source.url}"]`) as HTMLScriptElement | null;
     if (existing) {
-      if ((window as unknown as { Tesseract?: TesseractGlobal }).Tesseract) {
+      if (existing.integrity && existing.integrity !== source.integrity) {
+        existing.remove();
+      } else if ((window as unknown as { Tesseract?: TesseractGlobal }).Tesseract) {
         resolve();
         return;
+      } else {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error(`Failed to load ${source.url}`)), {
+          once: true,
+        });
+        return;
       }
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error(`Failed to load ${url}`)), {
-        once: true,
-      });
-      return;
     }
 
     const script = document.createElement('script');
-    script.src = url;
+    script.src = source.url;
+    script.integrity = source.integrity;
     script.async = true;
     script.crossOrigin = 'anonymous';
+    script.referrerPolicy = 'no-referrer';
     script.onload = () => resolve();
     script.onerror = () => {
       script.remove();
-      reject(new Error(`Failed to load ${url}`));
+      reject(new Error(`Failed to load ${source.url}`));
     };
     document.head.appendChild(script);
   });
@@ -85,6 +101,7 @@ function loadScriptFromUrl(url: string): Promise<void> {
 /**
  * Dynamically loads Tesseract via CDN strictly on demand when the native TextDetector API
  * is unavailable or returns no text, keeping the main Vite bundle at zero OCR bloat.
+ * Pinned with Subresource Integrity (SHA-384) to mitigate CDN supply-chain tampering.
  */
 async function loadTesseractFromCdn(): Promise<TesseractGlobal> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -99,9 +116,9 @@ async function loadTesseractFromCdn(): Promise<TesseractGlobal> {
   if (!tesseractCdnLoadPromise) {
     tesseractCdnLoadPromise = (async () => {
       let lastError: unknown = null;
-      for (const cdnUrl of TESSERACT_CDN_URLS) {
+      for (const source of TESSERACT_CDN_SOURCES) {
         try {
-          await loadScriptFromUrl(cdnUrl);
+          await loadScriptFromSource(source);
           if (win.Tesseract && typeof win.Tesseract.createWorker === 'function') {
             return win.Tesseract;
           }

@@ -16,6 +16,7 @@ import {
 import { loadCardThemeMap, getMostRecentCardTheme } from './cardThemeStorage';
 import { loadVaultCategories } from './categories';
 import { normalizeStoredCards } from './initialCards';
+import { base64ToBuffer, bufferToBase64 } from './cryptoVault';
 import { getOrCreateSourceDeviceId, stripSecretsDeep } from './storagePersistence';
 import type { VaultBackupPayloadV1 } from './vaultBackup';
 
@@ -66,15 +67,6 @@ export async function computeSha256Hex(input: string | Uint8Array): Promise<stri
   return bytesToHex(new Uint8Array(digest));
 }
 
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
 function parseRasterOrSvgDataUri(
   value: string
 ): { mimeType: string; base64: string; bytes: Uint8Array; ext: string } | null {
@@ -86,7 +78,7 @@ function parseRasterOrSvgDataUri(
   if (!ext) return null;
   const compactBase64 = match[2].replace(/\s+/g, '');
   try {
-    const bytes = base64ToBytes(compactBase64);
+    const bytes = base64ToBuffer(compactBase64);
     if (bytes.byteLength === 0) return null;
     return { mimeType, base64: compactBase64, bytes, ext };
   } catch {
@@ -400,7 +392,7 @@ export async function validateWorkspaceBundleObject(
       continue;
     }
     try {
-      const bytes = base64ToBytes(base64Payload);
+      const bytes = base64ToBuffer(base64Payload);
       const actualHash = await computeSha256Hex(bytes);
       if (actualHash !== entry.sha256) {
         errors.push(`Asset SHA-256 mismatch for ${safePath}`);
@@ -569,7 +561,7 @@ export async function writeWorkspaceBundleToDirectory(
       const base64 = archive.assetPayloads[safePath];
       if (!base64) continue;
       const fileName = safePath.slice('assets/'.length);
-      await writeBytes(assetsDir, fileName, base64ToBytes(base64));
+      await writeBytes(assetsDir, fileName, base64ToBuffer(base64));
     }
   }
 
@@ -591,16 +583,6 @@ export async function writeWorkspaceBundleToDirectory(
 
   // Commit manifest.json last so an abrupt disconnect preserves the prior coherent snapshot
   await writeText(rootHandle, 'manifest.json', JSON.stringify(archive.manifest, null, 2));
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...slice);
-  }
-  return btoa(binary);
 }
 
 /**
@@ -640,7 +622,7 @@ export async function readWorkspaceBundleFromDirectory(
           const fh = await assetsDir.getFileHandle(fileName);
           const file = await fh.getFile();
           const bytes = new Uint8Array(await file.arrayBuffer());
-          assetPayloads[safePath] = bytesToBase64(bytes);
+          assetPayloads[safePath] = bufferToBase64(bytes);
         } catch {
           // Leave missing; validator will report it explicitly
         }

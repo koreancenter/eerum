@@ -182,6 +182,9 @@ const server = http.createServer((req, res) => {
   res.end(JSON.stringify({ error: 'Method not allowed.' }));
 });
 
+server.requestTimeout = 30_000;
+server.headersTimeout = 10_000;
+
 server.listen(port, host, () => {
   console.log(`eerum Tailscale bundle server listening on http://${host}:${port}/bundle`);
   console.log(`Storage file: ${bundleFilePath}`);

@@ -1,5 +1,8 @@
 import type { CardCreationMode, CardData, CardTheme, StoredCard } from '../src/types/card.ts';
+import type { EncryptedSyncEnvelope } from '../src/types/api.ts';
 import { sanitizeExternalUrl, sanitizeSafeImageSrc } from '../src/utils/sanitizeUrl.ts';
+
+export type StoredWalletPayload = StoredCard[] | EncryptedSyncEnvelope;
 
 export interface D1PreparedStatementLike {
   bind: (...values: Array<string | number | null>) => D1PreparedStatementLike;
@@ -71,8 +74,8 @@ export interface CardStorageAdapter {
   upsertCard(input: UpsertCardRecordInput): Promise<void>;
   recordCardView(cardId: string, meta?: CardViewMeta): Promise<void>;
   getCardViewCount(cardId: string): Promise<number>;
-  getWallet(syncId: string): Promise<StoredCard[]>;
-  saveWallet(syncId: string, cards: StoredCard[]): Promise<void>;
+  getWallet(syncId: string): Promise<StoredWalletPayload>;
+  saveWallet(syncId: string, payload: StoredWalletPayload): Promise<void>;
   close?(): Promise<void> | void;
 }
 

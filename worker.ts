@@ -22,6 +22,7 @@ import {
 import {
   createApiError,
   isPlatformDomain,
+  isValidEncryptedSyncEnvelope,
   isValidSyncId,
   normalizeQueryToken,
   P2P_SIGNAL_MAX_BYTES,
@@ -619,9 +620,15 @@ export default {
       const syncId = rawSyncId.trim();
 
       try {
-        const cards = await storage.getWallet(syncId);
+        const stored = await storage.getWallet(syncId);
+        if (isValidEncryptedSyncEnvelope(stored)) {
+          return jsonResponse<GetSyncWalletResponse>(
+            { success: true, syncId, encrypted: true, envelope: stored, cards: [] },
+            noStoreSyncHeaders
+          );
+        }
         return jsonResponse<GetSyncWalletResponse>(
-          { success: true, syncId, cards },
+          { success: true, syncId, encrypted: false, cards: stored },
           noStoreSyncHeaders
         );
       } catch (err: unknown) {
@@ -647,12 +654,48 @@ export default {
           );
         }
 
-        const body = parsed.data as { syncId?: unknown; cards?: unknown } | null;
-        const { syncId: rawSyncId, cards } = body || {};
+        const body = parsed.data as {
+          syncId?: unknown;
+          envelope?: unknown;
+          cards?: unknown;
+        } | null;
+        const { syncId: rawSyncId, envelope, cards } = body || {};
 
-        if (!isValidSyncId(rawSyncId) || !Array.isArray(cards)) {
+        if (!isValidSyncId(rawSyncId)) {
           return jsonResponse<PostSyncWalletResponse>(
-            createApiError('Valid Sync ID and cards array required'),
+            createApiError('Valid Sync ID required'),
+            noStoreSyncHeaders,
+            400
+          );
+        }
+
+        const syncId = rawSyncId.trim();
+
+        // Preferred zero-knowledge path: store client-encrypted AES-GCM envelope as-is
+        if (envelope !== undefined) {
+          if (!isValidEncryptedSyncEnvelope(envelope)) {
+            return jsonResponse<PostSyncWalletResponse>(
+              createApiError('Invalid encrypted sync envelope'),
+              noStoreSyncHeaders,
+              400
+            );
+          }
+          await storage.saveWallet(syncId, {
+            v: 1,
+            alg: 'AES-GCM',
+            iv: envelope.iv,
+            ct: envelope.ct,
+          });
+          return jsonResponse<PostSyncWalletResponse>(
+            { success: true, syncId, encrypted: true, count: 1 },
+            noStoreSyncHeaders
+          );
+        }
+
+        // Legacy plaintext fallback for backward compatibility during transition
+        if (!Array.isArray(cards)) {
+          return jsonResponse<PostSyncWalletResponse>(
+            createApiError('Valid encrypted envelope or cards array required'),
             noStoreSyncHeaders,
             400
           );
@@ -666,12 +709,11 @@ export default {
           );
         }
 
-        const syncId = rawSyncId.trim();
         const sanitizedCards = sanitizeWalletCardsForStorage(cards);
         await storage.saveWallet(syncId, sanitizedCards);
 
         return jsonResponse<PostSyncWalletResponse>(
-          { success: true, syncId, count: sanitizedCards.length },
+          { success: true, syncId, encrypted: false, count: sanitizedCards.length },
           noStoreSyncHeaders
         );
       } catch (err: unknown) {
