@@ -1,3 +1,14 @@
+---
+title: "이룸 (eerum)"
+stage: "beta"
+priority: "P0"
+target_window: "2027-01"
+tools: ["Google AI Studio", "VS Code"]
+infra: ["Cloudflare Workers", "Cloudflare D1", "Cloudflare R2"]
+deploy_url: "https://eerum.goguma.app"
+next_action: "실기기(iOS Safari·Android) 명함 스캔·QR 감지 및 배경 가독성 베타 QA"
+---
+
 # 기능 및 기술 명세서 (SPEC.md)
 > **이룸 (eerum) · Korean Center Global Network**  
 > *Functional, Security, API & Database Architecture Specifications*
