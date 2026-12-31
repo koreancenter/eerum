@@ -76,6 +76,12 @@
 - 추후 외부 API(BYOK 등) 연동 시 데이터 전송 경고 UX 명시 및 웹 호스팅 PWA의 공급망·브라우저 확장 프로그램 리스크 문서화.
 - **단위 테스트 시나리오**: 저장 중 연결 끊김(disconnect), 만료 락(stale lock) 감지/복구, 다중 기기 충돌(collision) 병합 검증.
 
+#### 선택 확장. Tailscale 기반 메인 PC 원격 번들 연동
+브라우저가 직접 SSH/`sshfs`를 실행하거나 클라우드 서버가 사설망에 접근할 수는 없으므로, 동일한 **Workspace Bundle 포맷(암호화 + `SHA-256` + 충돌 해결)**을 유지한 채 전송 채널만 아래 3가지로 선택 확장합니다.
+- **OS 레벨 `sshfs` 마운트 (데스크톱 즉시 활용)**: Tailscale 연결 후 `sshfs`(Windows는 `WinFsp + SSHFS-Win`)로 메인 PC 백업 폴더를 로컬 경로에 마운트해 `File System Access API`로 열기. 연결 끊김 대비 원자적 쓰기·체크섬 필수.
+- **`Tailscale Serve` + 경량 HTTPS/WebDAV (모바일 포함 권장)**: 메인 PC에 초경량 번들 GET/PUT 또는 WebDAV 서버를 띄우고 사설망 HTTPS(`*.ts.net`, CORS 허용)로만 노출해 PC·iOS·Android 모든 기기에서 타임아웃·재시도가 가능한 안전한 원격 번들 동기화 지원.
+- **`Syncthing` over Tailscale (보조)**: 백그라운드 폴더 동기화는 Syncthing에 위임하고, 앱은 항상 빠른 로컬 번들 폴더만 읽고 쓰도록 분리.
+
 ---
 
 ### 2.2 베타 안정화 및 보안 잔여 보완

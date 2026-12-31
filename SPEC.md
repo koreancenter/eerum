@@ -70,13 +70,16 @@ export interface CardData {
   phone: string;                 // 표시용 전화번호 (예: "+82 10-9998-272")
   phoneRaw: string;              // 통화용 숫자 (예: "0109998272")
   whatsappUrl: string;           // WhatsApp 다이렉트 채팅 링크
-  linkedinUrl?: string;          // LinkedIn 프로필 링크
+  linkedinUrl?: string;          // LinkedIn 프로필 링크 또는 @handle
+  instagramUrl?: string;         // Instagram 프로필 링크 또는 @handle
+  kakaoUrl?: string;             // KakaoTalk 오픈채팅 링크 또는 ID
   email: string;                 // 이메일 주소
   website: string;               // 웹사이트 URL
   websiteDisplay: string;        // 표시용 웹사이트 주소
   addressLines: string[];        // 주소 라인 배열
   addressKr: string;             // 한글 도로명 주소
   addressEn?: string;            // 영문 주소
+  address_en?: string;           // 영문 주소(호환 필드)
   googleMapsUrl: string;         // Google Maps 좌표 링크
   naverMapsUrl: string;          // 네이버 지도 링크
   backTitle?: string;            // 뒷면 헤드라인
@@ -85,6 +88,11 @@ export interface CardData {
   backHqAddress?: string;        // 본사 주소
 }
 ```
+
+### 2.3 CardFeatures 주요 스타일·가독성 옵션 (`src/types/card.ts`)
+- `bg_overlay_strength?: 'soft' | 'medium' | 'strong'` — 배경 이미지 위 가독성 스크림 강도
+- `bg_text_tone?: 'auto' | 'dark' | 'light'` — 배경 이미지 위 텍스트·스크림 톤(업로드 시 16×16 평균 밝기 자동 감지)
+- `font_family`, `accent_color`, `name_scale`, `body_scale`, `back_layout`, `show_back_*` — 서체·강조색·글자 크기·뒷면 표시 옵션
 
 ---
 
@@ -108,17 +116,16 @@ export interface CardData {
   ```
 
 ### 3.2 앱 PIN 잠금 및 무차별 대입 방어 (Brute-Force Throttling)
-- **해시 저장**: PIN 평문은 저장하지 않으며 `SHA-256 + Unique Salt` 적용.
+- **해시 저장**: PIN 평문 및 레거시 정적 솔트 해시(`eerum_pin_hash`)는 저장하지 않으며, **솔트 적용 `PBKDF2-SHA256`(100,000회)** 토큰(`eerum_pin_token`)만 저장합니다. 기존 레거시 해시는 로그인 마이그레이션 및 재설정 시 즉시 삭제됩니다.
 - **연속 실패 방어**:
   - 1~4회 실패: 실패 카운트 증가 및 시각적 진동 피드백.
   - 5회 연속 실패: 즉시 5분간 잠금 해제 입력 차단 (Cooldown Timestamp 기록).
   - 브라우저 재부팅 시에도 쿨다운 상태 유지.
 
-### 3.3 생체 인증 (WebAuthn / Biometrics)
-- `PublicKeyCredential` API 사용.
-- `authenticatorAttachment: 'platform'` (Touch ID, Face ID, Windows Hello 등 기기 내장 인증기만 허용).
-- `userVerification: 'required'`.
-- 마스터 자격 증명 등록 후, PIN 번호 입력 없이 지문/얼굴 인식으로 즉시 앱 잠금 해제.
+### 3.3 생체 인증 (WebAuthn v2 / Biometrics)
+- `PublicKeyCredential` API 사용, `authenticatorAttachment: 'platform'`, `userVerification: 'required'`.
+- 시뮬레이션 우회나 `SecurityError` 통과 폴백 없이 실제 하드웨어 검증만 허용합니다.
+- 암호화 금고 키 래핑은 `v2 WebAuthn PRF(HKDF)` 또는 IndexedDB(`eerum_device_enclave_v1`) 내 비추출 `AES-GCM` `CryptoKey`만 사용합니다.
 
 ---
 
@@ -128,22 +135,21 @@ export interface CardData {
 
 ### 4.1 상태 점검
 - `GET /api/health`
-  - 응답: `{ "status": "ok", "service": "Korean Center Card Studio", "architecture": "Zero-AI Local-First" }`
+  - 응답: `{ "status": "ok", "service": "eerum", "architecture": "Local-First On-Device Vault", "storage": "sqlite" | "d1" }`
 
 ### 4.2 익명 피어 동기화 (Peer Sync)
-- `GET /api/sync?id={syncId}`
-  - 동기화 식별자(`syncId`)에 매핑된 명함 지갑 배열 반환.
-- `POST /api/sync`
-  - 요청 바디: `{ "syncId": "...", "cards": [...] }`
-  - 응답: `{ "success": true, "syncId": "...", "count": N }`
+- `GET /api/sync?id={syncId}` / `POST /api/sync`
+  - `SYNC_ID_PATTERN`: `^[a-zA-Z0-9_-]{16,64}$` (신규 ID는 랜덤 24자 hex).
+  - Node·Cloudflare Worker 양쪽 모두 레이트 리밋, `Cache-Control: no-store`, 저장 전 카드 객체 살균(`sanitizeWalletCardsForStorage`) 적용.
+- `Worker` API CORS는 허용된 출처(`BASE_DOMAIN`, 동일 출처, 승인 프리뷰)로만 제한합니다.
 
 ### 4.3 공개 명함 조회 및 라우팅
 - `GET /api/resolve?slug={slug}&domain={domain}`
-  - 슬러그(`/card/:slug`) 또는 맞춤 도메인(`c.customDomain`)과 일치하는 명함 1건 반환.
-- `GET /api/cards?slug={slug}`
-  - 특정 명함 상세 조회.
+  - 슬러그(`/card/:slug`) 또는 맞춤 도메인(`customDomain`)과 일치하는 명함 1건 반환.
+- `GET /api/cards?slug={slug}` (또는 `?domain={domain}`)
+  - 특정 명함 상세 조회. **쿼리 파라미터 없는 전체 열거 요청은 HTTP `400`으로 차단**합니다.
 - `POST /api/cards`
-  - 명함 등록 및 업데이트 (동기화 및 공개 배포 시 사용).
+  - 명함 등록 및 업데이트 (미디어 URL·외부 링크 살균 후 저장).
 
 ---
 
@@ -193,3 +199,18 @@ CREATE TABLE IF NOT EXISTS wallets (
   - `sanitizeHtml.ts` (DOMPurify): 커스텀 HTML 모드 진입 시 로드.
   - `AppModals.tsx` (설정, PIN, 동기화, 인쇄 모달 일체): 필요 시점에 비동기 로드.
 - 초기 로드 번들 크기: **Gzip 기준 약 23KB 수준**으로 3G 네트워크에서도 서브세컨드 FCP 달성.
+
+---
+
+## 7. 로컬 백업 · 번들 이동성 · SSR SEO 명세
+
+### 7.1 온디바이스 백업 파일 규격
+- **자동 폴더 백업 (`src/utils/localFolderBackup.ts`)**: 사용자가 `File System Access API`로 지정한 폴더(예: `~/eerum-backup`)에 **`eerum-auto-backup.eerum`** 자동 기록. 브라우저 내부 IndexedDB 원본 폴더는 외부에서 직접 접근하지 않습니다.
+- **수동 백업 (`src/utils/vaultBackup.ts`)**: **`eerum-vault-backup-YYYY-MM-DD.eerum`**(암호화) 또는 `.json`(일반) 내보내기/불러오기 지원.
+- **향후 확장 (`roadmap.md`)**: `manifest.json` + 상대 경로 에셋 + `SHA-256` 무결성 + `.lock` 원자적 쓰기 기반 **Local-First Workspace Bundle** 및 **Tailscale 원격 번들 연동**(OS `sshfs` 마운트, `Tailscale Serve` 경량 HTTPS/WebDAV, `Syncthing`).
+
+### 7.2 SSR SEO & Search Console 검증 (`server/seoHtml.ts`)
+- **동적 크롤러 엔드포인트**: `server.ts`·`worker.ts` 모두 `/robots.txt` 및 `/sitemap.xml`(공개 명함 최대 **1,000건**, `Cache-Control: public, max-age=86400`) 제공.
+- **상태 코드·인덱싱**: 없는 슬러그/경로는 HTTP `404` + `noindex, nofollow`, 비공개 앱 경로(`/vault`, `/scan`, `/my-card`, `/settings`)는 `200` + `noindex, nofollow`.
+- **소셜·구조화 데이터**: `og:*` + `twitter:image:alt` 동기화, 공개 명함 `Person` JSON-LD `sameAs`에 정규화된 `website`·`linkedinUrl`·`instagramUrl`(중복 제거) 포함.
+- **소유권 인증**: `index.html` `<head>`의 `google-site-verification` 메타 태그 등록 및 환경변수(`GOOGLE_SITE_VERIFICATION`) 중복 주입 방지 처리.
