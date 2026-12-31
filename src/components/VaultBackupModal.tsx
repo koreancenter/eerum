@@ -20,6 +20,8 @@ import {
   FolderCheck,
   KeyRound,
   Unlink,
+  Package,
+  HardDrive,
 } from 'lucide-react';
 import { StoredCard } from '../types/card';
 import { getActiveSessionPin } from '../utils/vaultSession';
@@ -60,6 +62,18 @@ import {
   getLastFolderBackupAt,
   writeAutoBackupToDirectory,
 } from '../utils/localFolderBackup';
+import {
+  buildWorkspaceBundle,
+  downloadWorkspaceBundleFile,
+  isWorkspaceBundleArchiveText,
+  toVaultBackupPayloadFromBundle,
+  validateAndParseWorkspaceBundle,
+} from '../utils/workspaceBundle';
+import {
+  getStorageHealth,
+  requestPersistentStorage,
+  type StorageHealthInfo,
+} from '../utils/storagePersistence';
 import { useLocale } from '../hooks/useLocale';
 
 export type BackupModalTab = 'export' | 'restore';
@@ -134,6 +148,9 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   );
   const [isFolderActionBusy, setIsFolderActionBusy] = useState(false);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [storageHealth, setStorageHealth] = useState<StorageHealthInfo | null>(null);
+  const [isRequestingPersist, setIsRequestingPersist] = useState(false);
+  const [isExportingBundle, setIsExportingBundle] = useState(false);
 
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -202,6 +219,7 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
       setUpdateNewerDuplicates(true);
       setRestoreError(null);
       void refreshFolderBackupStatus();
+      void getStorageHealth().then(setStorageHealth);
     }
   }, [isOpen, initialTab, sampleMode, refreshFolderBackupStatus]);
 
@@ -556,6 +574,54 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     }
   };
 
+  const handleRequestPersistentStorage = async () => {
+    setIsRequestingPersist(true);
+    try {
+      const granted = await requestPersistentStorage();
+      const updated = await getStorageHealth();
+      setStorageHealth(updated);
+      onShowToast(
+        granted
+          ? isEn
+            ? 'Persistent storage enabled.'
+            : '영구 저장소 권한이 허용되었습니다.'
+          : isEn
+            ? 'Browser kept standard storage mode for now.'
+            : '브라우저 정책상 일반 저장 모드로 유지됩니다.'
+      );
+    } finally {
+      setIsRequestingPersist(false);
+    }
+  };
+
+  const handleExportWorkspaceBundle = async () => {
+    if (cards.length === 0) return;
+    setExportError(null);
+    setIsExportingBundle(true);
+    try {
+      const archive = await buildWorkspaceBundle({
+        cards,
+        categories: effectiveCategories,
+      });
+      const filename = downloadWorkspaceBundleFile(archive);
+      onShowToast(
+        isEn
+          ? `Workspace bundle saved: ${filename}`
+          : `워크스페이스 번들 저장 완료: ${filename}`
+      );
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to generate workspace bundle.'
+            : '워크스페이스 번들 생성에 실패했습니다.'
+      );
+    } finally {
+      setIsExportingBundle(false);
+    }
+  };
+
   const processBackupText = async (text: string, label: string) => {
     setRestoreError(null);
     setDecryptedPayload(null);
@@ -565,6 +631,23 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     setSelectedFileName(label);
 
     try {
+      if (isWorkspaceBundleArchiveText(text)) {
+        const result = await validateAndParseWorkspaceBundle(text);
+        if (!result.valid || !result.bundle) {
+          setRestoreError(
+            isEn
+              ? `Workspace bundle verification failed: ${result.errors[0] || 'Invalid manifest.'}`
+              : `워크스페이스 번들 무결성 검증 실패: ${result.errors[0] || '유효하지 않은 매니페스트입니다.'}`
+          );
+          return;
+        }
+        const adapted = toVaultBackupPayloadFromBundle(result.bundle);
+        setParsedFile({ kind: 'plain', payload: adapted });
+        setIntegrityStatus('verified');
+        setDecryptedPayload(adapted);
+        return;
+      }
+
       const parsed = parseBackupFileText(text);
       setParsedFile(parsed);
       if (parsed.kind === 'plain') {
@@ -1183,6 +1266,82 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Portable Workspace Bundle (Phase 1) & Persistent Storage Health */}
+              <div className="rounded-xl bg-[var(--app-bg)] border border-[var(--app-border)] p-3.5 space-y-2.5">
+                <div className="flex items-start gap-2.5">
+                  <Package className="w-4 h-4 text-[var(--app-text-muted)] shrink-0 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-semibold text-[var(--app-text)]">
+                      {isEn
+                        ? 'Portable Workspace Bundle (.eerum-bundle.json)'
+                        : '휴대용 워크스페이스 번들 (.eerum-bundle.json)'}
+                    </p>
+                    <p className="text-[11px] text-[var(--app-text-muted)] leading-relaxed">
+                      {isEn
+                        ? 'Exports manifest.json, relative-path assets with SHA-256 checks, and portable settings. Device secrets are excluded.'
+                        : 'manifest.json · 상대 경로 에셋(SHA-256 검증) · 이동형 설정만 담으며 PIN/토큰 등 시크릿은 자동 제외됩니다.'}
+                    </p>
+                  </div>
+                </div>
+
+                {storageHealth?.supported && (
+                  <div className="pt-2 border-t border-[var(--app-border)] flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--app-text-muted)] min-w-0">
+                      <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {storageHealth.usageBytes !== null
+                          ? formatBytesReadable(storageHealth.usageBytes)
+                          : isEn
+                            ? 'Local storage'
+                            : '로컬 저장소'}{' '}
+                        ·{' '}
+                        {storageHealth.persisted
+                          ? isEn
+                            ? 'Persistent'
+                            : '영구 저장소 허용됨'
+                          : isEn
+                            ? 'Standard'
+                            : '일반 저장 모드'}
+                      </span>
+                    </span>
+                    {!storageHealth.persisted && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestPersistentStorage()}
+                        disabled={isRequestingPersist}
+                        className="shrink-0 text-[10px] font-semibold underline underline-offset-2 text-[var(--app-text)] hover:opacity-75 disabled:opacity-50 cursor-pointer"
+                      >
+                        {isRequestingPersist
+                          ? isEn
+                            ? 'Requesting...'
+                            : '요청 중...'
+                          : isEn
+                            ? 'Request persist'
+                            : '영구 허용 요청'}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => void handleExportWorkspaceBundle()}
+                  disabled={isExportingBundle || cards.length === 0}
+                  className="w-full py-2 px-3 rounded-lg bg-[var(--app-surface-subtle)] hover:bg-[var(--app-border)] border border-[var(--app-border)] text-[var(--app-text)] font-medium text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
+                >
+                  <Package className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                  <span>
+                    {isExportingBundle
+                      ? isEn
+                        ? 'Building workspace bundle...'
+                        : '워크스페이스 번들 생성 중...'
+                      : isEn
+                        ? 'Download Portable Bundle (.eerum-bundle.json)'
+                        : '워크스페이스 번들 다운로드 (.eerum-bundle.json)'}
+                  </span>
+                </button>
+              </div>
             </form>
           ) : (
             <div className="space-y-4">
@@ -1190,7 +1349,7 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".eerum,.json,application/json,text/plain"
+                accept=".eerum,.json,.eerum-bundle.json,application/json,text/plain"
                 onChange={handleFileInputChange}
                 className="hidden"
               />
@@ -1220,7 +1379,9 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                       <FileKey2 className="w-5 h-5" />
                     </div>
                     <p className="text-[var(--app-text)] font-semibold mb-1">
-                      {isEn ? 'Select Backup File (.eerum / .json)' : '백업 파일(.eerum / .json) 선택'}
+                      {isEn
+                        ? 'Select Backup or Bundle (.eerum / .json / .eerum-bundle.json)'
+                        : '백업·번들 파일(.eerum / .json / .eerum-bundle.json) 선택'}
                     </p>
                     <p className="text-[11px] text-[var(--app-text-muted)] leading-relaxed">
                       {isEn

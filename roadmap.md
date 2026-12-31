@@ -49,17 +49,18 @@
 ### 2.1 핵심 과제 — Local-First Workspace Bundle (휴대 매체 · 멀티 기기 이동)
 로컬 퍼스트의 가장 큰 한계인 **멀티 기기 사용 제약**을 중앙 서버 종속 없이 극복하기 위해, 명함·첨부 사진·환경설정·메모·이력을 하나의 이동 가능한 번들(폴더/아카이브)로 내보내 USB·외장 디스크·개인 클라우드 드라이브(Google Drive 등)로 들고 다니며 안전하게 편집하는 아키텍처입니다.
 
-#### Phase 1. 앱 셸 및 저장소 분리 · 번들 포맷 (`manifest.json`)
-- **영구 저장소 & 캐시 분리**:
-  - 오프라인 기동용 App Shell은 Service Worker로 유지하고, 가능 환경에서 `navigator.storage.persist()`로 영구 저장소 권한 요청.
-  - 기기 전용 설정(UI 테마, 단축키 등)과 이동형 워크스페이스 설정(카테고리, 기본 명함 디자인 프리셋 등) 엄격 분리.
+#### Phase 1. 앱 셸 및 저장소 분리 · 번들 포맷 (`manifest.json`) — ✅ 완료
+- **영구 저장소 & 캐시 분리** (`src/utils/storagePersistence.ts`):
+  - 오프라인 기동용 App Shell은 Service Worker로 유지하고, 가능 환경에서 `navigator.storage.persist()` 영구 저장소 상태 표시·요청 UX 제공.
+  - 기기 전용 설정(UI 테마, 언어, 정렬, 백업 시각, 스냅샷, 인증 정보 등)과 이동형 워크스페이스 설정(카테고리, 카드 테마 맵, 최근 프리셋) 엄격 분리.
   - 재생성 가능한 캐시·검색 인덱스는 번들에서 제외하고 불러올 때 재구축.
-  - **시크릿 배제 원칙**: 평문 API 키·OAuth 토큰·비밀값은 번들에 절대 포함하지 않고 기기 로컬 보안 저장소에 두거나 가져오기 시 재입력 유도.
-- **포터블 번들 스키마 정의**:
-  - `manifest.json`: `schemaVersion`, `exportedAt`, `sourceDeviceId`, 모든 에셋의 `SHA-256` 무결성 해시.
-  - 폴더/카테고리 계층 매핑(ID + 표시명 + OS 경로/인코딩 제한을 피하는 안전한 내부 파일명).
-  - 첨부 이미지·스캔 사진 등 모든 에셋은 **상대 경로**로만 참조(드라이브 문자·OS 절대 경로 금지).
-  - 향후 대화/메모 히스토리 확장 시 메시지·역할·타임스탬프·콘텐츠 해시 기반 첨부 참조를 담을 수 있는 구조 호환.
+  - **시크릿 배제 원칙**: 평문 API 키·OAuth 토큰·PIN/생체 자격증명·`ownerKey`·`syncId` 등은 번들 생성·가져오기 양쪽에서 자동 제거(`stripSecretsDeep`).
+- **포터블 번들 스키마 정의** (`src/types/workspaceBundle.ts`, `src/utils/workspaceBundle.ts`):
+  - `manifest.json`: `schemaVersion`, `exportedAt`, `sourceDeviceId`, 섹션별 및 모든 에셋의 `SHA-256` 무결성 해시.
+  - 폴더/카테고리 계층 매핑(ID + 표시명 + OS 경로/인코딩/예약어 제한을 피하는 안전한 내부 파일명).
+  - 첨부 이미지·스캔 사진 등 모든 에셋은 콘텐츠 해시 중복 제거 후 **상대 경로(`assets/<hash>.<ext>`)**로만 참조(드라이브 문자·절대 경로·`..` 탈출 차단).
+  - 향후 대화/메모 히스토리 확장용 `WorkspaceNoteHistoryEntry`(역할·타임스탬프·콘텐츠 해시 `attachmentRefs`) 호환 구조 포함.
+  - `VaultBackupModal`에서 단일 포터블 아카이브(`.eerum-bundle.json`) 다운로드·무결성 검증 복원 연동 및 Phase 2용 디렉터리 번들 reader/writer 준비 완료.
 
 #### Phase 2. 안전한 USB · 로컬 폴더 직접 편집 (Atomic Write & Lease Lock)
 - Chromium 데스크톱에서는 `File System Access API`로 사용자 선택 폴더(USB 포함)를 직접 열어 편집하고, 모바일/미지원 브라우저는 번들 내보내기·가져오기로 우아하게 폴백.
