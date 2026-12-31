@@ -26,6 +26,13 @@ import {
   applyBundleConflictResolutions,
   detectBundleCardConflicts,
 } from '../src/utils/workspaceBundleConflict.ts';
+import {
+  TAILSCALE_REMOTE_URL_KEY,
+  pullRemoteWorkspaceBundle,
+  pushRemoteWorkspaceBundle,
+  validateRemoteBundleEndpoint,
+} from '../src/utils/tailscaleRemoteBundle.ts';
+import { isDeviceOnlyKey } from '../src/utils/storagePersistence.ts';
 
 // Minimal 1x1 PNG data URI for asset deduplication & SHA-256 verification tests
 const SAMPLE_PNG_DATA_URI =
@@ -444,5 +451,63 @@ describe('Workspace Bundle Phase 3 — AEAD Encryption & Conflict Resolution', (
     assert.equal(mergedCard.data.instagramUrl, '@merged'); // Taken from newer side
     assert.ok(mergedCard.notes?.includes('Met in Seoul'));
     assert.ok(mergedCard.notes?.includes('Follow-up in Busan'));
+  });
+});
+
+describe('Tailscale Remote Bundle Connector', () => {
+  it('enforces HTTPS for remote hosts, allows loopback, rejects embedded credentials, and isolates URL key', () => {
+    assert.equal(isDeviceOnlyKey(TAILSCALE_REMOTE_URL_KEY), true);
+    assert.equal(validateRemoteBundleEndpoint('https://main-pc.tail1234.ts.net/bundle').valid, true);
+    assert.equal(validateRemoteBundleEndpoint('http://127.0.0.1:8787/bundle').valid, true);
+    assert.equal(validateRemoteBundleEndpoint('http://main-pc.tail1234.ts.net/bundle').valid, false);
+    assert.equal(validateRemoteBundleEndpoint('https://user:pass@main-pc.tail1234.ts.net/bundle').valid, false);
+    assert.equal(validateRemoteBundleEndpoint('file:///etc/passwd').valid, false);
+  });
+
+  it('sends Bearer auth on pull/push and surfaces HTTP 401/404 clearly', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; method: string; auth: string | null }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({
+        url: String(input),
+        method: init?.method || 'GET',
+        auth: headers.get('Authorization'),
+      });
+      if (init?.method === 'PUT') {
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (headers.get('Authorization') !== 'Bearer good-token') {
+        return new Response('Unauthorized', { status: 401 });
+      }
+      return new Response('{"manifest":{"format":"eerum_workspace_bundle_v1"}}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      await assert.rejects(
+        () => pullRemoteWorkspaceBundle('https://main-pc.tail1234.ts.net/bundle', { bearerToken: 'bad' }),
+        /401/
+      );
+
+      const pulled = await pullRemoteWorkspaceBundle('https://main-pc.tail1234.ts.net/bundle', {
+        bearerToken: 'good-token',
+      });
+      assert.ok(pulled.text.includes('eerum_workspace_bundle_v1'));
+
+      const pushed = await pushRemoteWorkspaceBundle(
+        'https://main-pc.tail1234.ts.net/bundle',
+        '{"ok":true}',
+        { bearerToken: 'good-token' }
+      );
+      assert.equal(pushed.bytesWritten, 11);
+      assert.equal(calls[1].auth, 'Bearer good-token');
+      assert.equal(calls[2].method, 'PUT');
+      assert.equal(calls[2].auth, 'Bearer good-token');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

@@ -80,10 +80,10 @@
 - 추후 외부 API(BYOK 등) 연동 시 데이터 전송 경고 UX 원칙과 웹 호스팅 PWA의 공급망·브라우저 확장 프로그램 리스크를 `SPEC.md`에 문서화하고, 번들 내보내기 화면에 공용 PC·확장 환경 암호화 권장 안내(1줄) 추가.
 - **자동 단위/시나리오 테스트(`npx tsx --test scripts/test-workspace-bundle.ts`, 8/8 통과)**: 시크릿 제거, 상대 경로 탈출 차단, `SHA-256` 변조 감지, 저장 중 연결 끊김(이전 `manifest.json` 보존 및 임시 파일 정리), 활성·만료·손상 락 보호/복구, AEAD 복호화 실패 차단, 다중 기기 충돌 해결 검증 완료.
 
-#### 선택 확장. Tailscale 기반 메인 PC 원격 번들 연동
-브라우저가 직접 SSH/`sshfs`를 실행하거나 클라우드 서버가 사설망에 접근할 수는 없으므로, 동일한 **Workspace Bundle 포맷(암호화 + `SHA-256` + 충돌 해결)**을 유지한 채 전송 채널만 아래 3가지로 선택 확장합니다.
-- **OS 레벨 `sshfs` 마운트 (데스크톱 즉시 활용)**: Tailscale 연결 후 `sshfs`(Windows는 `WinFsp + SSHFS-Win`)로 메인 PC 백업 폴더를 로컬 경로에 마운트해 `File System Access API`로 열기. 연결 끊김 대비 원자적 쓰기·체크섬 필수.
-- **`Tailscale Serve` + 경량 HTTPS/WebDAV (모바일 포함 권장)**: 메인 PC에 초경량 번들 GET/PUT 또는 WebDAV 서버를 띄우고 사설망 HTTPS(`*.ts.net`, CORS 허용)로만 노출해 PC·iOS·Android 모든 기기에서 타임아웃·재시도가 가능한 안전한 원격 번들 동기화 지원.
+#### 선택 확장. Tailscale 기반 메인 PC 원격 번들 연동 — ✅ 완료
+브라우저가 직접 SSH/`sshfs`를 실행하거나 클라우드 서버가 사설망에 접근할 수는 없으므로, 동일한 **Workspace Bundle 포맷(암호화 + `SHA-256` + 충돌 해결)**을 유지한 채 전송 채널만 아래 3가지로 지원합니다.
+- **OS 레벨 `sshfs` 마운트 (데스크톱 즉시 활용)**: Tailscale 연결 후 `sshfs`(Windows는 `WinFsp + SSHFS-Win`)로 메인 PC 백업 폴더를 로컬 경로에 마운트해 Phase 2 `USB · 번들 폴더 열기`로 직접 연결(원자적 쓰기·체크섬·리스 락 적용).
+- **`Tailscale Serve` + 경량 HTTPS/WebDAV (`src/utils/tailscaleRemoteBundle.ts`, `scripts/tailscale-bundle-server.mjs`)**: 메인 PC에서 무의존성 Node 서버(`127.0.0.1:8787`, 원자적 쓰기·CORS 허용 목록·선택형 타이밍 안전 Bearer 인증)를 `tailscale serve`로 노출하고, **보관함 백업 및 복원** 모달의 접이식 `Tailscale · 원격 번들 연동` 패널에서 PC·iOS·Android 모든 기기가 안전하게 Pull/Push(URL은 기기 전용 저장, 토큰은 메모리 전용).
 - **`Syncthing` over Tailscale (보조)**: 백그라운드 폴더 동기화는 Syncthing에 위임하고, 앱은 항상 빠른 로컬 번들 폴더만 읽고 쓰도록 분리.
 
 ---

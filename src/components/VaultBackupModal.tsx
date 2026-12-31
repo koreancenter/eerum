@@ -22,6 +22,9 @@ import {
   Unlink,
   Package,
   HardDrive,
+  ChevronDown,
+  ChevronUp,
+  Globe,
 } from 'lucide-react';
 import { StoredCard } from '../types/card';
 import { getActiveSessionPin } from '../utils/vaultSession';
@@ -101,6 +104,12 @@ import {
   type BundleConflictResolution,
   type WorkspaceCardConflict,
 } from '../utils/workspaceBundleConflict';
+import {
+  loadSavedRemoteBundleUrl,
+  pullRemoteWorkspaceBundle,
+  pushRemoteWorkspaceBundle,
+  saveRemoteBundleUrl,
+} from '../utils/tailscaleRemoteBundle';
 import { useLocale } from '../hooks/useLocale';
 
 export type BackupModalTab = 'export' | 'restore';
@@ -205,6 +214,15 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   const [bundleDefaultConflictStrategy, setBundleDefaultConflictStrategy] =
     useState<BundleConflictResolution>('keep_both');
 
+  // Optional Extension: Tailscale Serve / WebDAV remote bundle connector (token kept in memory only)
+  const [showRemoteBundlePanel, setShowRemoteBundlePanel] = useState(false);
+  const [remoteBundleUrl, setRemoteBundleUrl] = useState(() =>
+    sampleMode ? '' : loadSavedRemoteBundleUrl()
+  );
+  const [remoteBearerToken, setRemoteBearerToken] = useState('');
+  const [isRemoteBundleBusy, setIsRemoteBundleBusy] = useState(false);
+  const [remoteBundleError, setRemoteBundleError] = useState<string | null>(null);
+
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -278,6 +296,10 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
       setBundleConflicts([]);
       setBundleConflictResolutions({});
       setBundleDefaultConflictStrategy('keep_both');
+      setRemoteBundleError(null);
+      if (!sampleMode) {
+        setRemoteBundleUrl(loadSavedRemoteBundleUrl());
+      }
       void refreshFolderBackupStatus();
       void getStorageHealth().then(setStorageHealth);
     }
@@ -926,6 +948,84 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     setWorkspaceHasManifest(false);
     setWorkspaceFolderError(null);
     onShowToast(isEn ? 'Workspace folder disconnected.' : '번들 폴더 연결을 해제했습니다.');
+  };
+
+  const handlePullRemoteBundle = async () => {
+    setRemoteBundleError(null);
+    setIsRemoteBundleBusy(true);
+    try {
+      const { text, url } = await pullRemoteWorkspaceBundle(remoteBundleUrl, {
+        bearerToken: remoteBearerToken,
+      });
+      if (!sampleMode) {
+        saveRemoteBundleUrl(url);
+      }
+      await processBackupText(text, url);
+      setActiveTab('restore');
+      onShowToast(
+        isEn
+          ? 'Fetched remote bundle for verification.'
+          : '원격 번들을 가져왔습니다. 검증·충돌 여부를 확인하세요.'
+      );
+    } catch (err) {
+      setRemoteBundleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to pull remote bundle.'
+            : '원격 번들을 가져오지 못했습니다.'
+      );
+    } finally {
+      setIsRemoteBundleBusy(false);
+    }
+  };
+
+  const handlePushRemoteBundle = async () => {
+    if (cards.length === 0) return;
+    setRemoteBundleError(null);
+    if (bundleEncryptEnabled && bundlePassphrase.trim().length < MIN_BUNDLE_PASSPHRASE_LENGTH) {
+      setRemoteBundleError(
+        isEn
+          ? `Bundle passphrase must be at least ${MIN_BUNDLE_PASSPHRASE_LENGTH} characters.`
+          : `번들 암호화 패스프레이즈는 최소 ${MIN_BUNDLE_PASSPHRASE_LENGTH}자 이상 입력해 주세요.`
+      );
+      return;
+    }
+
+    setIsRemoteBundleBusy(true);
+    try {
+      const archive = await buildWorkspaceBundle({
+        cards,
+        categories: effectiveCategories,
+      });
+      const payloadText = bundleEncryptEnabled
+        ? JSON.stringify(await encryptWorkspaceBundleArchive(archive, bundlePassphrase), null, 2)
+        : JSON.stringify(archive, null, 2);
+
+      const { url, bytesWritten } = await pushRemoteWorkspaceBundle(
+        remoteBundleUrl,
+        payloadText,
+        { bearerToken: remoteBearerToken }
+      );
+      if (!sampleMode) {
+        saveRemoteBundleUrl(url);
+      }
+      onShowToast(
+        isEn
+          ? `Pushed remote bundle (${formatBytesReadable(bytesWritten)})`
+          : `원격 번들 전송 완료 (${formatBytesReadable(bytesWritten)})`
+      );
+    } catch (err) {
+      setRemoteBundleError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to push remote bundle.'
+            : '원격 번들을 전송하지 못했습니다.'
+      );
+    } finally {
+      setIsRemoteBundleBusy(false);
+    }
   };
 
   const processBackupText = async (text: string, label: string) => {
@@ -1913,6 +2013,96 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                     </div>
                   </div>
                 )}
+
+                {/* Optional Extension: Tailscale Serve / HTTPS Remote Bundle Connector */}
+                <div className="pt-2 border-t border-[var(--app-border)] space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowRemoteBundlePanel((prev) => !prev)}
+                    className="w-full flex items-center justify-between text-[11px] font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] cursor-pointer transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Globe className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {isEn
+                          ? 'Tailscale · Remote Bundle (Optional)'
+                          : 'Tailscale · 원격 번들 연동 (선택)'}
+                      </span>
+                    </span>
+                    {showRemoteBundlePanel ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+
+                  {showRemoteBundlePanel && (
+                    <div className="space-y-2 pt-0.5">
+                      <input
+                        type="url"
+                        value={remoteBundleUrl}
+                        onChange={(e) => {
+                          setRemoteBundleUrl(e.target.value);
+                          setRemoteBundleError(null);
+                        }}
+                        placeholder="https://main-pc.tailxxxx.ts.net/bundle"
+                        className="w-full h-9 px-3 rounded-lg bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] placeholder:text-[var(--app-text-muted)]/60 focus:outline-none focus:border-[var(--app-accent)] text-[11px] font-mono"
+                      />
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={remoteBearerToken}
+                        onChange={(e) => {
+                          setRemoteBearerToken(e.target.value);
+                          setRemoteBundleError(null);
+                        }}
+                        placeholder={
+                          isEn
+                            ? 'Optional Bearer token (memory only)'
+                            : '선택형 Bearer 토큰 (메모리 전용 · 미저장)'
+                        }
+                        className="w-full h-9 px-3 rounded-lg bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] placeholder:text-[var(--app-text-muted)]/60 focus:outline-none focus:border-[var(--app-accent)] text-[11px]"
+                      />
+
+                      {remoteBundleError && (
+                        <div
+                          role="alert"
+                          className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-200 flex items-start gap-1.5"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                          <span>{remoteBundleError}</span>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handlePullRemoteBundle()}
+                          disabled={isRemoteBundleBusy || !remoteBundleUrl.trim()}
+                          className="py-2 px-3 rounded-lg border border-[var(--app-border)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] font-medium text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                          <span>{isEn ? 'Pull Bundle' : '원격 가져오기'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handlePushRemoteBundle()}
+                          disabled={isRemoteBundleBusy || !remoteBundleUrl.trim() || cards.length === 0}
+                          className="py-2 px-3 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-opacity disabled:opacity-40"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Push Bundle' : '원격 보내기'}</span>
+                        </button>
+                      </div>
+
+                      <p className="text-[10px] text-[var(--app-text-muted)] leading-relaxed">
+                        {isEn
+                          ? 'Run scripts/tailscale-bundle-server.mjs behind `tailscale serve` for mobile + desktop sync. OS sshfs mounts also work via Open Bundle Folder above.'
+                          : '메인 PC에서 scripts/tailscale-bundle-server.mjs + `tailscale serve`로 모바일·PC 동기화가 가능합니다. OS sshfs 마운트 폴더는 위 번들 폴더 열기로 연결하세요.'}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </form>
           ) : (

@@ -20,6 +20,7 @@ export const DEVICE_ONLY_KEY_PREFIXES = [
   'eerum_local_accounts_v1',
   'eerum_active_account_session',
   'eerum_legacy_migrated_v1',
+  'eerum_tailscale_remote_url_v1',
 ] as const;
 
 /**
