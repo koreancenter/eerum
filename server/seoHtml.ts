@@ -629,7 +629,12 @@ export async function renderSeoHtml({
     typeof googleSiteVerification === 'string'
       ? googleSiteVerification.trim().replace(/[<>"'\s]/g, '').slice(0, 128)
       : '';
-  if (cleanVerificationToken) {
+  if (
+    cleanVerificationToken &&
+    !html.includes(
+      `<meta name="google-site-verification" content="${escapeHtml(cleanVerificationToken)}"`
+    )
+  ) {
     html = injectHeadMetaBeforeClose(
       html,
       `<meta name="google-site-verification" content="${escapeHtml(cleanVerificationToken)}" />`
@@ -693,6 +698,7 @@ export async function renderSeoHtml({
     html = replaceMetaContent(html, 'property', 'og:image:alt', pageOgAlt);
     html = replaceMetaContent(html, 'name', 'twitter:title', meta.titleKo);
     html = replaceMetaContent(html, 'name', 'twitter:description', meta.descriptionKo);
+    html = replaceMetaContent(html, 'name', 'twitter:image:alt', pageOgAlt);
     html = replaceJsonLd(html, buildInfoPageJsonLd(infoRoute, cleanBaseDomain));
     html = replaceSsrContentShell(html, buildInfoPageSsrShell(infoRoute));
     return { html, status: 200 };
@@ -747,9 +753,34 @@ export async function renderSeoHtml({
       html = replaceMetaContent(html, 'name', 'twitter:title', details.pageTitle);
       html = replaceMetaContent(html, 'name', 'twitter:description', details.pageDesc);
       html = replaceMetaContent(html, 'name', 'twitter:image', ogImage.url);
+      html = replaceMetaContent(html, 'name', 'twitter:image:alt', ogImageAlt);
 
-      const sameAsLinks: string[] = [];
-      for (const candidate of [data.website, data.linkedinUrl]) {
+      const normalizeSameAsSocial = (
+        raw: string | undefined,
+        channel: 'linkedin' | 'instagram'
+      ): string | undefined => {
+        if (typeof raw !== 'string') return undefined;
+        const trimmed = raw.trim();
+        if (!trimmed) return undefined;
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        const withoutAt = trimmed.replace(/^@+/, '').trim();
+        if (!withoutAt) return undefined;
+        if (channel === 'instagram') {
+          return /^[a-zA-Z0-9._-]+$/.test(withoutAt)
+            ? `https://instagram.com/${withoutAt}`
+            : `https://${withoutAt}`;
+        }
+        return withoutAt.includes('.')
+          ? `https://${withoutAt}`
+          : `https://www.linkedin.com/in/${withoutAt}`;
+      };
+
+      const sameAsSet = new Set<string>();
+      for (const candidate of [
+        data.website,
+        normalizeSameAsSocial(data.linkedinUrl, 'linkedin'),
+        normalizeSameAsSocial(data.instagramUrl, 'instagram'),
+      ]) {
         if (typeof candidate === 'string') {
           const trimmed = candidate.trim();
           if (
@@ -757,10 +788,11 @@ export async function renderSeoHtml({
             trimmed !== details.canonicalUrl &&
             !trimmed.includes(`${cleanBaseDomain}/`)
           ) {
-            sameAsLinks.push(trimmed);
+            sameAsSet.add(trimmed);
           }
         }
       }
+      const sameAsLinks = Array.from(sameAsSet);
 
       const personId = `${details.canonicalUrl}#person`;
       const personNode: Record<string, unknown> = {

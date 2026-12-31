@@ -221,7 +221,7 @@ export class SqliteStorageAdapter implements CardStorageAdapter {
   }
 
   async listPublicCards(limit = 50): Promise<StoredCard[]> {
-    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
     const rows = this.getDb()
       .prepare('SELECT * FROM cards ORDER BY updated_at DESC LIMIT ?')
       .all(safeLimit) as unknown as CardDbRow[];

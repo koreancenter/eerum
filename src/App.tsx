@@ -1002,6 +1002,7 @@ export default function App() {
       setMetaTag('name', 'twitter:title', pageTitle);
       setMetaTag('name', 'twitter:description', pageDesc);
       setMetaTag('name', 'twitter:image', cardOgImage);
+      setMetaTag('name', 'twitter:image:alt', cardOgAlt);
       setCanonical(canonicalUrl);
       return;
     }
@@ -1024,6 +1025,7 @@ export default function App() {
       setMetaTag('name', 'twitter:title', infoTitle);
       setMetaTag('name', 'twitter:description', infoDesc);
       setMetaTag('name', 'twitter:image', defaultOgImage);
+      setMetaTag('name', 'twitter:image:alt', infoOgAlt);
       setCanonical(infoUrl);
       return;
     }
@@ -1053,6 +1055,7 @@ export default function App() {
     setMetaTag('name', 'twitter:title', defaultTitle);
     setMetaTag('name', 'twitter:description', defaultDesc);
     setMetaTag('name', 'twitter:image', defaultOgImage);
+    setMetaTag('name', 'twitter:image:alt', defaultOgAlt);
     setCanonical(rootUrl);
   }, [isPublicExternalView, resolvedPublicCard, publicInfoRoute, locale]);
 

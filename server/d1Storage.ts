@@ -113,7 +113,7 @@ export class D1StorageAdapter implements CardStorageAdapter {
   }
 
   async listPublicCards(limit = 50): Promise<StoredCard[]> {
-    const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+    const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit)));
     const { results = [] } = await this.db
       .prepare(SQL_SELECT_RECENT_CARDS)
       .bind(safeLimit)

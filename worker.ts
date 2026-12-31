@@ -324,7 +324,7 @@ export default {
     if (url.pathname === '/sitemap.xml' && request.method === 'GET') {
       let publicCards: StoredCard[] = [];
       try {
-        publicCards = await storage.listPublicCards(100);
+        publicCards = await storage.listPublicCards(1000);
       } catch {
         publicCards = [];
       }

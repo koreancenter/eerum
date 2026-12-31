@@ -302,17 +302,19 @@ export async function createServerApp(options: CreateAppOptions = {}) {
   // SEO Crawler Endpoints for Search Engines
   app.get('/robots.txt', (req, res) => {
     res.type('text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(buildRobotsTxt(process.env.BASE_DOMAIN));
   });
 
   app.get('/sitemap.xml', async (req, res) => {
     let publicCards: StoredCard[] = [];
     try {
-      publicCards = await storage.listPublicCards(100);
+      publicCards = await storage.listPublicCards(1000);
     } catch {
       publicCards = [];
     }
     res.type('application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
     res.send(buildSitemapXml(process.env.BASE_DOMAIN, publicCards));
   });
 
