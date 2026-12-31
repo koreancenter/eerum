@@ -792,7 +792,7 @@ export const TRANSLATIONS: Record<AppLocale, TranslationDictionary> = {
       privacy: '개인정보처리방침',
       terms: '이용약관',
       licenses: '라이선스 · 오픈소스',
-      business: '사업자 정보',
+      business: '개발자 정보',
     },
     pwaInstallModal: {
       title: '이룸(eerum) 앱 설치',

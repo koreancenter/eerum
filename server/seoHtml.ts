@@ -354,7 +354,7 @@ function buildCardSsrHtmlShell(
             <a href="/privacy" style="color:var(--app-text-muted);text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:var(--app-text-muted);text-decoration:none;">이용약관</a>
             <a href="/licenses" style="color:var(--app-text-muted);text-decoration:none;">라이선스 · 오픈소스</a>
-            <a href="/business" style="color:var(--app-text-muted);text-decoration:none;">사업자 정보</a>
+            <a href="/business" style="color:var(--app-text-muted);text-decoration:none;">개발자 정보</a>
           </nav>
         </footer>
       </div>`;
@@ -437,7 +437,7 @@ function buildInfoPageSsrShell(route: PublicInfoRoute): string {
             <a href="/privacy" style="color:${route === 'privacy' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'privacy' ? '600' : '400'};text-decoration:none;">개인정보처리방침</a>
             <a href="/terms" style="color:${route === 'terms' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'terms' ? '600' : '400'};text-decoration:none;">이용약관</a>
             <a href="/licenses" style="color:${route === 'licenses' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'licenses' ? '600' : '400'};text-decoration:none;">라이선스 · 오픈소스</a>
-            <a href="/business" style="color:${route === 'business' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'business' ? '600' : '400'};text-decoration:none;">사업자 정보</a>
+            <a href="/business" style="color:${route === 'business' ? 'var(--app-text)' : 'var(--app-text-muted)'};font-weight:${route === 'business' ? '600' : '400'};text-decoration:none;">개발자 정보</a>
           </nav>
         </header>`;
 

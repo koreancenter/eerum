@@ -106,7 +106,7 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
     {
       route: 'business',
       href: '/business',
-      label: isEn ? 'Business Info' : '사업자 정보',
+      label: isEn ? 'Business Info' : '개발자 정보',
     },
   ];
 
@@ -500,7 +500,7 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({
               onClick={(e) => handleLinkClick(e, '/business')}
               className="text-[var(--app-text)] font-medium underline underline-offset-4 decoration-[var(--app-border)] hover:decoration-[var(--app-text)] transition-colors"
             >
-              {isEn ? 'Business Information' : '사업자 정보'}
+              {isEn ? 'Business Information' : '개발자 정보'}
             </a>
             <span>{isEn ? ' page.' : ' 페이지에서 확인하실 수 있습니다.'}</span>
           </div>
