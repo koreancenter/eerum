@@ -518,45 +518,60 @@ export function downloadWorkspaceBundleFile(archive: WorkspaceBundleArchive): st
   return filename;
 }
 
+export interface DirectoryBundleWriters {
+  writeText: (dir: FileSystemDirectoryHandle, name: string, text: string) => Promise<void>;
+  writeBytes: (dir: FileSystemDirectoryHandle, name: string, bytes: Uint8Array) => Promise<void>;
+}
+
 /**
- * Directory-level bundle writer ready for Phase 2 Atomic Write & Lease Lock integration.
- * Writes:
- *   manifest.json
- *   data/cards.json
- *   data/settings.json
- *   data/history.json
- *   data/categories/<safeFileName>.json
- *   assets/<hash>.<ext>
+ * Directory-level bundle writer with commit-last manifest ordering:
+ *   1. assets/<hash>.<ext>
+ *   2. data/cards.json, data/settings.json, data/history.json, data/categories/<safeFileName>.json
+ *   3. manifest.json (written last so interrupted USB writes keep the previous manifest intact)
  */
 export async function writeWorkspaceBundleToDirectory(
   rootHandle: FileSystemDirectoryHandle,
-  archive: WorkspaceBundleArchive
+  archive: WorkspaceBundleArchive,
+  writers?: DirectoryBundleWriters
 ): Promise<void> {
-  const writeText = async (
-    dir: FileSystemDirectoryHandle,
-    name: string,
-    text: string
-  ): Promise<void> => {
-    const fileHandle = await dir.getFileHandle(name, { create: true });
-    const writable = await fileHandle.createWritable();
-    await writable.write(text);
-    await writable.close();
-  };
+  const writeText =
+    writers?.writeText ??
+    (async (dir: FileSystemDirectoryHandle, name: string, text: string): Promise<void> => {
+      const fileHandle = await dir.getFileHandle(name, { create: true });
+      const writable = await fileHandle.createWritable();
+      try {
+        await writable.write(text);
+      } finally {
+        await writable.close();
+      }
+    });
 
-  const writeBytes = async (
-    dir: FileSystemDirectoryHandle,
-    name: string,
-    bytes: Uint8Array
-  ): Promise<void> => {
-    const fileHandle = await dir.getFileHandle(name, { create: true });
-    const writable = await fileHandle.createWritable();
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    await writable.write(copy);
-    await writable.close();
-  };
+  const writeBytes =
+    writers?.writeBytes ??
+    (async (dir: FileSystemDirectoryHandle, name: string, bytes: Uint8Array): Promise<void> => {
+      const fileHandle = await dir.getFileHandle(name, { create: true });
+      const writable = await fileHandle.createWritable();
+      try {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        await writable.write(copy);
+      } finally {
+        await writable.close();
+      }
+    });
 
-  await writeText(rootHandle, 'manifest.json', JSON.stringify(archive.manifest, null, 2));
+  const assetEntries = Object.values(archive.manifest.assets);
+  if (assetEntries.length > 0) {
+    const assetsDir = await rootHandle.getDirectoryHandle('assets', { create: true });
+    for (const entry of assetEntries) {
+      const safePath = sanitizeRelativeAssetPath(entry.relativePath);
+      if (!safePath) continue;
+      const base64 = archive.assetPayloads[safePath];
+      if (!base64) continue;
+      const fileName = safePath.slice('assets/'.length);
+      await writeBytes(assetsDir, fileName, base64ToBytes(base64));
+    }
+  }
 
   const dataDir = await rootHandle.getDirectoryHandle('data', { create: true });
   await writeText(dataDir, 'cards.json', JSON.stringify(archive.cards, null, 2));
@@ -574,18 +589,8 @@ export async function writeWorkspaceBundleToDirectory(
     );
   }
 
-  const assetEntries = Object.values(archive.manifest.assets);
-  if (assetEntries.length > 0) {
-    const assetsDir = await rootHandle.getDirectoryHandle('assets', { create: true });
-    for (const entry of assetEntries) {
-      const safePath = sanitizeRelativeAssetPath(entry.relativePath);
-      if (!safePath) continue;
-      const base64 = archive.assetPayloads[safePath];
-      if (!base64) continue;
-      const fileName = safePath.slice('assets/'.length);
-      await writeBytes(assetsDir, fileName, base64ToBytes(base64));
-    }
-  }
+  // Commit manifest.json last so an abrupt disconnect preserves the prior coherent snapshot
+  await writeText(rootHandle, 'manifest.json', JSON.stringify(archive.manifest, null, 2));
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

@@ -74,6 +74,18 @@ import {
   requestPersistentStorage,
   type StorageHealthInfo,
 } from '../utils/storagePersistence';
+import {
+  WORKSPACE_LOCK_HEARTBEAT_MS,
+  acquireWorkspaceLock,
+  createWorkspaceSessionId,
+  heartbeatWorkspaceLock,
+  inspectAndReadWorkspaceDirectory,
+  isWorkspaceFolderEditingSupported,
+  pickWorkspaceDirectory,
+  releaseWorkspaceLock,
+  saveWorkspaceBundleWithLock,
+  type WorkspaceLockInspection,
+} from '../utils/workspaceFolderSession';
 import { useLocale } from '../hooks/useLocale';
 
 export type BackupModalTab = 'export' | 'restore';
@@ -152,6 +164,20 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
   const [isRequestingPersist, setIsRequestingPersist] = useState(false);
   const [isExportingBundle, setIsExportingBundle] = useState(false);
 
+  // Phase 2: Direct USB / Local Workspace Bundle folder session state
+  const workspaceFolderSupported = useMemo(() => isWorkspaceFolderEditingSupported(), []);
+  const workspaceSessionIdRef = useRef<string>(createWorkspaceSessionId());
+  const [workspaceDirHandle, setWorkspaceDirHandle] = useState<FileSystemDirectoryHandle | null>(
+    null
+  );
+  const [workspaceLockState, setWorkspaceLockState] = useState<WorkspaceLockInspection | null>(
+    null
+  );
+  const [workspaceReadOnly, setWorkspaceReadOnly] = useState(false);
+  const [isWorkspaceFolderBusy, setIsWorkspaceFolderBusy] = useState(false);
+  const [workspaceFolderError, setWorkspaceFolderError] = useState<string | null>(null);
+  const [workspaceHasManifest, setWorkspaceHasManifest] = useState(false);
+
   // Restore state
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -218,10 +244,54 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
       setRestoreMode('merge');
       setUpdateNewerDuplicates(true);
       setRestoreError(null);
+      setWorkspaceFolderError(null);
       void refreshFolderBackupStatus();
       void getStorageHealth().then(setStorageHealth);
     }
   }, [isOpen, initialTab, sampleMode, refreshFolderBackupStatus]);
+
+  // Keep .eerum-workspace.lock heartbeat alive while this session owns the lock, and release on close/unload
+  useEffect(() => {
+    if (!workspaceDirHandle || workspaceLockState?.status !== 'owned' || workspaceReadOnly) {
+      return;
+    }
+    const handle = workspaceDirHandle;
+    const sessionId = workspaceSessionIdRef.current;
+
+    const timer = window.setInterval(() => {
+      void heartbeatWorkspaceLock(handle, sessionId).then((alive) => {
+        if (!alive) {
+          setWorkspaceReadOnly(true);
+          setWorkspaceFolderError(
+            isEn
+              ? 'Workspace lock was lost. Switched to read-only mode to protect data.'
+              : '워크스페이스 락이 해제되어 데이터 보호를 위해 읽기 전용으로 전환되었습니다.'
+          );
+        }
+      });
+    }, WORKSPACE_LOCK_HEARTBEAT_MS);
+
+    const handlePageHide = () => {
+      void releaseWorkspaceLock(handle, sessionId);
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [workspaceDirHandle, workspaceLockState?.status, workspaceReadOnly, isEn]);
+
+  useEffect(() => {
+    if (!isOpen && workspaceDirHandle && workspaceLockState?.status === 'owned') {
+      const handle = workspaceDirHandle;
+      const sessionId = workspaceSessionIdRef.current;
+      void releaseWorkspaceLock(handle, sessionId);
+      setWorkspaceDirHandle(null);
+      setWorkspaceLockState(null);
+      setWorkspaceReadOnly(false);
+    }
+  }, [isOpen, workspaceDirHandle, workspaceLockState?.status]);
 
   useEffect(() => {
     if (!isOpen || sampleMode) return;
@@ -620,6 +690,183 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
     } finally {
       setIsExportingBundle(false);
     }
+  };
+
+  const handleOpenWorkspaceFolder = async () => {
+    setWorkspaceFolderError(null);
+    setIsWorkspaceFolderBusy(true);
+    try {
+      const picked = await pickWorkspaceDirectory();
+      if (!picked) return;
+
+      // Release previous lock cleanly before switching folders
+      if (workspaceDirHandle && workspaceLockState?.status === 'owned') {
+        await releaseWorkspaceLock(workspaceDirHandle, workspaceSessionIdRef.current);
+      }
+
+      const sessionId = createWorkspaceSessionId();
+      workspaceSessionIdRef.current = sessionId;
+
+      const { lockInspection, hasManifest, validation } =
+        await inspectAndReadWorkspaceDirectory(picked, sessionId);
+
+      setWorkspaceDirHandle(picked);
+      setWorkspaceHasManifest(hasManifest);
+
+      if (lockInspection.status === 'unlocked') {
+        const acquired = await acquireWorkspaceLock(picked, sessionId);
+        setWorkspaceLockState(acquired.inspection);
+        setWorkspaceReadOnly(!acquired.acquired);
+      } else {
+        setWorkspaceLockState(lockInspection);
+        setWorkspaceReadOnly(lockInspection.status !== 'owned');
+      }
+
+      if (hasManifest && validation && (!validation.valid || !validation.bundle)) {
+        setWorkspaceFolderError(
+          isEn
+            ? `Manifest/SHA-256 check failed: ${validation.errors[0] || 'Invalid bundle.'}`
+            : `번들 무결성 검증 실패: ${validation.errors[0] || '유효하지 않은 manifest.json입니다.'}`
+        );
+      } else if (hasManifest && validation?.bundle) {
+        onShowToast(
+          isEn
+            ? `Verified bundle folder: ${picked.name} (${validation.bundle.cards.length} cards)`
+            : `번들 폴더 검증 완료: ${picked.name} (${validation.bundle.cards.length}장)`
+        );
+      } else {
+        onShowToast(
+          isEn
+            ? `Folder ready for bundle save: ${picked.name}`
+            : `번들 저장 준비 완료: ${picked.name}`
+        );
+      }
+    } catch (err) {
+      setWorkspaceFolderError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not open workspace folder.'
+            : '워크스페이스 폴더를 열지 못했습니다.'
+      );
+    } finally {
+      setIsWorkspaceFolderBusy(false);
+    }
+  };
+
+  const handleLoadWorkspaceFolderIntoRestore = async () => {
+    if (!workspaceDirHandle) return;
+    setWorkspaceFolderError(null);
+    setIsWorkspaceFolderBusy(true);
+    try {
+      const { validation } = await inspectAndReadWorkspaceDirectory(
+        workspaceDirHandle,
+        workspaceSessionIdRef.current
+      );
+      if (!validation || !validation.valid || !validation.bundle) {
+        setWorkspaceFolderError(
+          isEn
+            ? `Cannot load bundle: ${validation?.errors[0] || 'No manifest.json found.'}`
+            : `번들을 불러올 수 없습니다: ${validation?.errors[0] || 'manifest.json이 없습니다.'}`
+        );
+        return;
+      }
+      const adapted = toVaultBackupPayloadFromBundle(validation.bundle);
+      setSelectedFileName(`${workspaceDirHandle.name}/manifest.json`);
+      setParsedFile({ kind: 'plain', payload: adapted });
+      setIntegrityStatus('verified');
+      setDecryptedPayload(adapted);
+      setRestoreError(null);
+      setActiveTab('restore');
+    } finally {
+      setIsWorkspaceFolderBusy(false);
+    }
+  };
+
+  const handleSaveWorkspaceFolderAtomic = async () => {
+    if (!workspaceDirHandle || cards.length === 0) return;
+    setWorkspaceFolderError(null);
+    setIsWorkspaceFolderBusy(true);
+    try {
+      const archive = await buildWorkspaceBundle({
+        cards,
+        categories: effectiveCategories,
+      });
+      const result = await saveWorkspaceBundleWithLock(
+        workspaceDirHandle,
+        archive,
+        workspaceSessionIdRef.current
+      );
+      if (!result.saved) {
+        setWorkspaceReadOnly(true);
+        setWorkspaceFolderError(
+          isEn
+            ? `Save blocked by lock status (${result.reason || 'locked'}). Switched to read-only.`
+            : `락 상태(${result.reason || 'locked'})로 저장이 차단되어 읽기 전용으로 전환되었습니다.`
+        );
+        return;
+      }
+      setWorkspaceHasManifest(true);
+      onShowToast(
+        isEn
+          ? `Atomically saved bundle to ${workspaceDirHandle.name}`
+          : `${workspaceDirHandle.name} 폴더에 원자적으로 저장했습니다.`
+      );
+    } catch (err) {
+      setWorkspaceFolderError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Atomic save failed.'
+            : '원자적 저장에 실패했습니다.'
+      );
+    } finally {
+      setIsWorkspaceFolderBusy(false);
+    }
+  };
+
+  const handleRecoverWorkspaceLock = async () => {
+    if (!workspaceDirHandle) return;
+    setWorkspaceFolderError(null);
+    setIsWorkspaceFolderBusy(true);
+    try {
+      const acquired = await acquireWorkspaceLock(
+        workspaceDirHandle,
+        workspaceSessionIdRef.current,
+        { forceTakeover: true }
+      );
+      setWorkspaceLockState(acquired.inspection);
+      setWorkspaceReadOnly(!acquired.acquired);
+      if (acquired.acquired) {
+        onShowToast(
+          isEn
+            ? 'Stale lock recovered. Folder is now editable.'
+            : '만료된 락을 복구하여 편집 가능 모드로 전환했습니다.'
+        );
+      }
+    } catch (err) {
+      setWorkspaceFolderError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to recover lock.'
+            : '락 복구에 실패했습니다.'
+      );
+    } finally {
+      setIsWorkspaceFolderBusy(false);
+    }
+  };
+
+  const handleDisconnectWorkspaceFolder = async () => {
+    if (workspaceDirHandle && workspaceLockState?.status === 'owned') {
+      await releaseWorkspaceLock(workspaceDirHandle, workspaceSessionIdRef.current);
+    }
+    setWorkspaceDirHandle(null);
+    setWorkspaceLockState(null);
+    setWorkspaceReadOnly(false);
+    setWorkspaceHasManifest(false);
+    setWorkspaceFolderError(null);
+    onShowToast(isEn ? 'Workspace folder disconnected.' : '번들 폴더 연결을 해제했습니다.');
   };
 
   const processBackupText = async (text: string, label: string) => {
@@ -1341,6 +1588,146 @@ export const VaultBackupModal: React.FC<VaultBackupModalProps> = ({
                         : '워크스페이스 번들 다운로드 (.eerum-bundle.json)'}
                   </span>
                 </button>
+
+                {/* Phase 2: Direct USB / Local Folder Bundle Editing (Atomic Write + Lease Lock) */}
+                {workspaceFolderSupported && (
+                  <div className="pt-2 border-t border-[var(--app-border)] space-y-2">
+                    {workspaceDirHandle && (
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-mono font-semibold text-[var(--app-text)] truncate max-w-[180px]">
+                          {workspaceDirHandle.name}
+                        </span>
+                        <span
+                          className={`shrink-0 text-[10px] font-mono font-medium ${
+                            workspaceLockState?.status === 'owned' && !workspaceReadOnly
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {workspaceLockState?.status === 'owned' && !workspaceReadOnly
+                            ? isEn
+                              ? 'Editable (locked)'
+                              : '편집 가능 · 락 획득'
+                            : workspaceLockState?.status === 'stale'
+                              ? isEn
+                                ? 'Stale lock'
+                                : '만료된 락 감지'
+                              : workspaceLockState?.status === 'active_other'
+                                ? isEn
+                                  ? 'In use (read-only)'
+                                  : '다른 기기 편집 중'
+                                : workspaceLockState?.status === 'corrupt'
+                                  ? isEn
+                                    ? 'Corrupt lock'
+                                    : '손상된 락 파일'
+                                  : isEn
+                                    ? 'Read-only'
+                                    : '읽기 전용'}
+                        </span>
+                      </div>
+                    )}
+
+                    {workspaceDirHandle &&
+                      (workspaceLockState?.status === 'stale' ||
+                        workspaceLockState?.status === 'corrupt' ||
+                        workspaceLockState?.status === 'active_other') && (
+                        <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-2.5 space-y-1.5 text-[11px]">
+                          <p className="text-[var(--app-text)] leading-relaxed">
+                            {workspaceLockState.status === 'active_other'
+                              ? isEn
+                                ? `Active lock held by ${workspaceLockState.lock?.deviceId || 'another device'}. Opened read-only to prevent conflicts.`
+                                : `다른 기기(${workspaceLockState.lock?.deviceId || 'unknown'})가 편집 중이어서 충돌 방지를 위해 읽기 전용으로 열었습니다.`
+                              : workspaceLockState.status === 'stale'
+                                ? isEn
+                                  ? `Expired lock from ${workspaceLockState.lock?.deviceId || 'another device'}. Stay read-only or recover explicitly.`
+                                  : `이전 기기(${workspaceLockState.lock?.deviceId || 'unknown'})의 락이 만료되었습니다. 읽기 전용으로 보거나 직접 복구하세요.`
+                                : isEn
+                                  ? 'Lock file is unreadable. Stay read-only or recover explicitly.'
+                                  : '락 파일이 손상되었습니다. 읽기 전용으로 보거나 직접 복구하세요.'}
+                          </p>
+                          {(workspaceLockState.status === 'stale' ||
+                            workspaceLockState.status === 'corrupt') && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRecoverWorkspaceLock()}
+                              disabled={isWorkspaceFolderBusy}
+                              className="text-[10px] font-semibold underline underline-offset-2 text-amber-800 dark:text-amber-200 hover:opacity-75 disabled:opacity-50 cursor-pointer"
+                            >
+                              {isEn ? 'Recover lock & enable editing' : '락 복구 후 편집 활성화'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                    {workspaceFolderError && (
+                      <div
+                        role="alert"
+                        className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-2.5 py-1.5 text-[11px] text-rose-700 dark:text-rose-200 flex items-center gap-1.5"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>{workspaceFolderError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenWorkspaceFolder()}
+                        disabled={isWorkspaceFolderBusy}
+                        className="flex-1 min-w-[115px] py-2 px-3 rounded-lg border border-[var(--app-border)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] font-medium text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
+                      >
+                        <FolderSync className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                        <span>
+                          {workspaceDirHandle
+                            ? isEn
+                              ? 'Switch Folder'
+                              : '폴더 변경'
+                            : isEn
+                              ? 'Open Bundle Folder'
+                              : 'USB · 번들 폴더 열기'}
+                        </span>
+                      </button>
+
+                      {workspaceDirHandle && workspaceHasManifest && (
+                        <button
+                          type="button"
+                          onClick={() => void handleLoadWorkspaceFolderIntoRestore()}
+                          disabled={isWorkspaceFolderBusy}
+                          className="flex-1 min-w-[100px] py-2 px-3 rounded-lg border border-[var(--app-border)] hover:bg-[var(--app-surface-subtle)] text-[var(--app-text)] font-medium text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-[var(--app-text-muted)]" />
+                          <span>{isEn ? 'Load Read-Only' : '읽기 전용 불러오기'}</span>
+                        </button>
+                      )}
+
+                      {workspaceDirHandle &&
+                        workspaceLockState?.status === 'owned' &&
+                        !workspaceReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveWorkspaceFolderAtomic()}
+                            disabled={isWorkspaceFolderBusy || cards.length === 0}
+                            className="flex-1 min-w-[110px] py-2 px-3 rounded-lg bg-[var(--app-accent)] hover:opacity-90 text-[var(--app-accent-fg)] font-semibold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer transition-opacity disabled:opacity-40"
+                          >
+                            <FolderCheck className="w-3.5 h-3.5" />
+                            <span>{isEn ? 'Save Atomically' : '원자적 저장'}</span>
+                          </button>
+                        )}
+
+                      {workspaceDirHandle && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDisconnectWorkspaceFolder()}
+                          disabled={isWorkspaceFolderBusy}
+                          className="py-2 px-2.5 rounded-lg border border-[var(--app-border)] hover:bg-rose-500/10 text-[var(--app-text-muted)] hover:text-rose-600 dark:hover:text-rose-400 text-[11px] flex items-center justify-center gap-1 cursor-pointer transition-colors disabled:opacity-40"
+                          title={isEn ? 'Release lock & disconnect' : '락 해제 및 연결 종료'}
+                        >
+                          <Unlink className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </form>
           ) : (

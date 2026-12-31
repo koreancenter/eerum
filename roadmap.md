@@ -62,11 +62,12 @@
   - 향후 대화/메모 히스토리 확장용 `WorkspaceNoteHistoryEntry`(역할·타임스탬프·콘텐츠 해시 `attachmentRefs`) 호환 구조 포함.
   - `VaultBackupModal`에서 단일 포터블 아카이브(`.eerum-bundle.json`) 다운로드·무결성 검증 복원 연동 및 Phase 2용 디렉터리 번들 reader/writer 준비 완료.
 
-#### Phase 2. 안전한 USB · 로컬 폴더 직접 편집 (Atomic Write & Lease Lock)
-- Chromium 데스크톱에서는 `File System Access API`로 사용자 선택 폴더(USB 포함)를 직접 열어 편집하고, 모바일/미지원 브라우저는 번들 내보내기·가져오기로 우아하게 폴백.
-- **원자적 쓰기(Atomic Write)**: `임시 파일 기록 → flush → 교체/이름 변경` 절차로 갑작스러운 USB 분리 시 파일 깨짐 방지.
-- **애플리케이션 레벨 리스 락(`.lock`)**: `deviceId`, `sessionId`, `TTL 하트비트`를 기록해 동시 편집 충돌 방지. 만료된 락(stale lock)은 무음으로 덮어쓰지 않고 **읽기 전용 전환 또는 명시적 복구 선택 UI** 제공.
-- **짧은 파일 핸들 수명**: 열기→읽기→닫기, 열기→쓰기→닫기 패턴 유지.
+#### Phase 2. 안전한 USB · 로컬 폴더 직접 편집 (Atomic Write & Lease Lock) — ✅ 완료
+- (`src/utils/workspaceFolderSession.ts`, `src/utils/workspaceBundle.ts`, `src/components/VaultBackupModal.tsx`)
+- Chromium 데스크톱에서는 `File System Access API`로 사용자 선택 폴더(USB·`sshfs` 마운트 포함)를 직접 열어 편집하고, 모바일/미지원 브라우저는 `.eerum-bundle.json` 내보내기·가져오기로 우아하게 폴백.
+- **원자적 쓰기(Atomic Write)**: `임시 파일 기록 → flush/close → move() 교체(미지원 시 폴백) → 임시 파일 정리` 및 `assets/`·`data/` 선기록 후 **`manifest.json` 최종 커밋** 순서로 갑작스러운 분리 시 이전 정상 스냅샷 보존.
+- **애플리케이션 레벨 리스 락(`.eerum-workspace.lock`)**: `deviceId`, `sessionId`, `TTL 하트비트`(90초/25초) 기록. 활성/만료(stale)/손상(corrupt) 락은 무음으로 덮어쓰지 않고 **읽기 전용 전환 또는 명시적 복구 선택 UI** 제공.
+- **짧은 파일 핸들 수명**: 열기→읽기→닫기, 열기→쓰기→닫기 패턴 유지 및 모달 닫기·페이지 이탈 시 소유 락 자동 해제.
 
 #### Phase 3. 클라이언트 암호화 & 클라우드 드라이브 충돌 해결
 - USB·Google Drive 업로드 전 선택형 패스프레이즈 기반 **클라이언트 측 인증 암호화(AEAD / AES-GCM)** 지원.
